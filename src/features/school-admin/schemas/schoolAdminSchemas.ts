@@ -1,0 +1,214 @@
+import { z } from 'zod';
+
+export const createAcademicYearSchema = z.object({
+  name: z.string().trim().min(4, 'Academic year name required (e.g. 2026-2027)'),
+  startDate: z.string().min(1, 'Start date is required'),
+  endDate: z.string().min(1, 'End date is required'),
+  isCurrent: z.boolean(),
+});
+
+export const createClassSchema = z.object({
+  academicYearId: z.string().min(1, 'Select an academic year'),
+  gradeName: z.string().trim().min(1, 'Grade is required (e.g. LKG, 1, 10, 12)'),
+  section: z.string().trim().min(1, 'Section is required (e.g. A)'),
+  capacity: z.number().int().min(1, 'Capacity must be at least 1').max(200),
+});
+
+export const createSubjectSchema = z.object({
+  code: z.string().trim().min(2, 'Subject code is required'),
+  name: z.string().trim().min(2, 'Subject name is required'),
+  department: z.string().trim().min(2, 'Department is required'),
+});
+
+const AADHAAR_REGEX = /^\d{12}$/;
+const PAN_REGEX = /^[A-Z]{5}[0-9]{4}[A-Z]$/;
+
+export const createStaffSchema = z
+  .object({
+    employeeCode: z.string().trim().min(2, 'Employee code is required'),
+    fullName: z.string().trim().min(2, 'Full name is required'),
+    email: z.string().trim().email('Valid email is required'),
+    designation: z.string().trim().min(2, 'Designation is required'),
+    primaryRole: z.enum(['SCHOOL_ADMIN', 'CLASS_TEACHER', 'SUBJECT_TEACHER']),
+    secondarySubjectTeacher: z.boolean(),
+    teachingSubject: z.string().trim().optional(),
+    aadhaarNumber: z
+      .string()
+      .trim()
+      .optional()
+      .refine(
+        (val) => !val || AADHAAR_REGEX.test(val.replace(/\s|-/g, '')),
+        'Aadhaar must be exactly 12 digits',
+      ),
+    panNumber: z
+      .string()
+      .trim()
+      .optional()
+      .refine(
+        (val) => !val || PAN_REGEX.test(val.toUpperCase()),
+        'Enter valid 10-character PAN (e.g. ABCDE1234F)',
+      ),
+    documentType: z.string().trim().optional(),
+    password: z
+      .string()
+      .optional()
+      .refine(
+        (val) => !val || val.length >= 8,
+        'If provided, password must be at least 8 characters',
+      ),
+  })
+  .refine(
+    (val) => {
+      const needsSubject =
+        val.primaryRole === 'SUBJECT_TEACHER' ||
+        (val.primaryRole === 'CLASS_TEACHER' && val.secondarySubjectTeacher);
+      return !needsSubject || Boolean(val.teachingSubject?.trim());
+    },
+    {
+      message: 'Specify which subject this teacher handles',
+      path: ['teachingSubject'],
+    },
+  );
+
+export const admitStudentSchema = z
+  .object({
+    admissionNumber: z.string().trim().min(2, 'Admission number is required'),
+    rollNumber: z.string().trim().min(1, 'Roll number is required'),
+    fullName: z.string().trim().min(2, 'Student full name is required'),
+    bloodGroup: z.string().trim().min(1, 'Blood group is required'),
+    dateOfBirth: z.string().optional(),
+    gender: z.enum(['male', 'female', 'other']),
+    aadhaarNumber: z
+      .string()
+      .trim()
+      .optional()
+      .refine(
+        (val) => !val || AADHAAR_REGEX.test(val.replace(/\s|-/g, '')),
+        'Student Aadhaar must be exactly 12 digits',
+      ),
+    address: z.string().trim().optional(),
+    classId: z.string().optional(),
+    studentEmail: z
+      .string()
+      .trim()
+      .optional()
+      .refine((val) => !val || z.string().email().safeParse(val).success, 'Enter a valid student email'),
+    createStudentLogin: z.boolean(),
+    studentPassword: z
+      .string()
+      .optional()
+      .refine(
+        (val) => !val || val.length >= 8,
+        'If provided, student password must be at least 8 characters',
+      ),
+    parentName: z.string().trim().min(2, 'Parent name is required'),
+    parentPhone: z.string().trim().min(8, 'Valid parent phone is required'),
+    parentEmail: z.string().trim().email('Valid parent email is required'),
+    createParentLogin: z.boolean(),
+    parentPassword: z
+      .string()
+      .optional()
+      .refine(
+        (val) => !val || val.length >= 8,
+        'If provided, parent password must be at least 8 characters',
+      ),
+  })
+  .refine((val) => !val.createStudentLogin || Boolean(val.studentEmail?.trim()), {
+    message: 'Student email is required when creating a Student portal login',
+    path: ['studentEmail'],
+  });
+
+export const createAnnouncementSchema = z.object({
+  title: z.string().trim().min(3, 'Title is required'),
+  body: z.string().trim().min(5, 'Circular body is required'),
+  category: z.enum(['general', 'exam', 'holiday', 'event', 'urgent']),
+  targetAudience: z.enum(['all', 'teachers', 'students', 'parents']),
+});
+
+export const createFeeStructureSchema = z.object({
+  academicYearId: z.string().min(1, 'Select academic year'),
+  category: z.enum(['admission', 'term', 'uniform', 'book', 'previous_due']),
+  name: z.string().trim().min(2, 'Fee structure name is required'),
+  amountMinorUnits: z.number().int().min(100, 'Amount must be at least 100 paise'),
+  dueDate: z.string().min(1, 'Due date is required'),
+});
+
+export const assignFeeLedgerSchema = z.object({
+  feeStructureId: z.string().min(1, 'Select a fee structure'),
+  classId: z.string().optional(),
+  studentId: z.string().optional(),
+}).refine((val) => Boolean(val.classId || val.studentId), {
+  message: 'Provide either a Class or Student ID to assign the fee ledger',
+  path: ['classId'],
+});
+
+export const offlinePaymentSchema = z.object({
+  ledgerId: z.string().min(1, 'Ledger ID is required'),
+  amountMinorUnits: z.number().int().min(100, 'Amount must be positive'),
+  paymentMethod: z.enum(['cash', 'cheque', 'bank_transfer']),
+});
+
+export const hrLeaveSchema = z.object({
+  leaveType: z.enum(['casual', 'sick', 'earned', 'unpaid']),
+  startDate: z.string().min(1, 'Start date required'),
+  endDate: z.string().min(1, 'End date required'),
+  reason: z.string().trim().min(3, 'Reason required'),
+});
+
+export const generatePayrollSchema = z.object({
+  staffId: z.string().min(1, 'Select a staff member'),
+  payMonth: z.string().regex(/^\d{4}-\d{2}$/, 'Use YYYY-MM format'),
+  grossMinorUnits: z.number().int().min(100, 'Gross salary required'),
+  lopDays: z.number().int().min(0).max(31),
+  pfPercentage: z.number().min(0).max(25),
+});
+
+export const createExpenseSchema = z.object({
+  title: z.string().trim().min(2, 'Expense title required'),
+  category: z.enum(['electricity', 'bus_fuel', 'repairs', 'stationery', 'other']),
+  amountMinorUnits: z.number().int().min(100, 'Amount required'),
+  incurredOn: z.string().min(1, 'Date required'),
+  notes: z.string().trim().optional(),
+});
+
+export const createInventorySchema = z.object({
+  sku: z.string().trim().min(2, 'SKU required'),
+  name: z.string().trim().min(2, 'Item name required'),
+  category: z.enum(['uniform', 'book', 'library_asset', 'sports_asset']),
+  quantity: z.number().int().min(0),
+  reorderLevel: z.number().int().min(0),
+  unitPriceMinorUnits: z.number().int().min(0),
+});
+
+export const createRouteSchema = z.object({
+  routeName: z.string().trim().min(2, 'Route name required'),
+  busNumber: z.string().trim().min(2, 'Bus number required'),
+  driverName: z.string().trim().min(2, 'Driver name required'),
+  driverPhone: z.string().trim().min(8, 'Driver phone required'),
+  stopsText: z.string().trim().min(3, 'Enter comma-separated pickup stops'),
+});
+
+export const gpsPingSchema = z.object({
+  routeId: z.string().min(1, 'Select bus route'),
+  latitude: z.number().min(-90).max(90),
+  longitude: z.number().min(-180).max(180),
+  speedKmh: z.number().min(0).max(140),
+  heading: z.number().min(0).max(360),
+});
+
+export type CreateAcademicYearInput = z.infer<typeof createAcademicYearSchema>;
+export type CreateClassInput = z.infer<typeof createClassSchema>;
+export type CreateSubjectInput = z.infer<typeof createSubjectSchema>;
+export type CreateStaffInput = z.infer<typeof createStaffSchema>;
+export type AdmitStudentInput = z.infer<typeof admitStudentSchema>;
+export type CreateAnnouncementInput = z.infer<typeof createAnnouncementSchema>;
+export type CreateFeeStructureInput = z.infer<typeof createFeeStructureSchema>;
+export type AssignFeeLedgerInput = z.infer<typeof assignFeeLedgerSchema>;
+export type OfflinePaymentInput = z.infer<typeof assignFeeLedgerSchema>;
+export type OfflinePaymentValues = z.infer<typeof offlinePaymentSchema>;
+export type HrLeaveInput = z.infer<typeof hrLeaveSchema>;
+export type GeneratePayrollInput = z.infer<typeof generatePayrollSchema>;
+export type CreateExpenseInput = z.infer<typeof createExpenseSchema>;
+export type CreateInventoryInput = z.infer<typeof createInventorySchema>;
+export type CreateRouteInput = z.infer<typeof createRouteSchema>;
+export type GpsPingInput = z.infer<typeof gpsPingSchema>;

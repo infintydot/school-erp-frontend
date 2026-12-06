@@ -1,0 +1,602 @@
+import { useState } from 'react';
+import { useForm } from 'react-hook-form';
+import { zodResolver } from '@hookform/resolvers/zod';
+import { Building2, Check, Copy, Eye, Plus, Power, Sliders } from 'lucide-react';
+import { useToast } from '@/app/providers/ToastContext';
+import { getSafeErrorMessage } from '@/api/errors';
+import { AlertBanner } from '@/shared/components/ui/AlertBanner';
+import { Badge } from '@/shared/components/ui/Badge';
+import { Button } from '@/shared/components/ui/Button';
+import { Card, CardContent, CardHeader } from '@/shared/components/ui/Card';
+import { EmptyState, PageHeader, SkeletonBlock } from '@/shared/components/ui/DataDisplay';
+import { FieldWrapper, Input, PasswordInput, SelectInput } from '@/shared/components/ui/FormControls';
+import { Modal } from '@/shared/components/ui/Modal';
+import { ToggleSwitch } from '@/shared/components/ui/Primitives';
+import { TENANT_FEATURE_LABELS } from '@/shared/layouts/navigation';
+import { formatCurrencyMinor } from '@/shared/lib/formatters';
+import { applyApiErrorsToForm } from '@/shared/lib/validation';
+import type { TenantFeatureKey } from '@/shared/types/auth';
+import {
+  useOnboardTenant,
+  useTenantDetail,
+  useTenantFeaturesQuery,
+  useTenantsList,
+  useUpdateTenantFeatures,
+  useUpdateTenantStatus,
+} from '../hooks/useSuperAdmin';
+import {
+  onboardSchoolSchema,
+  updateTenantStatusSchema,
+  type OnboardSchoolInput,
+  type UpdateTenantStatusInput,
+} from '../schemas/superAdminSchemas';
+import type { OnboardSchoolResult, SchoolTenantSummary } from '../types/superAdminTypes';
+
+export function TenantsOnboardingPage() {
+  const { toast } = useToast();
+  const tenantsQuery = useTenantsList();
+  const onboardMutation = useOnboardTenant();
+  const statusMutation = useUpdateTenantStatus();
+  const featuresMutation = useUpdateTenantFeatures();
+
+  const [onboardOpen, setOnboardOpen] = useState(false);
+  const [createdResult, setCreatedResult] = useState<OnboardSchoolResult | null>(null);
+  const [onboardBannerError, setOnboardBannerError] = useState<string | null>(null);
+
+  const [featureTarget, setFeatureTarget] = useState<SchoolTenantSummary | null>(null);
+  const featuresQuery = useTenantFeaturesQuery(featureTarget?.id ?? null);
+  const [localFeatures, setLocalFeatures] = useState<Record<string, boolean>>({});
+
+  const [statusTarget, setStatusTarget] = useState<SchoolTenantSummary | null>(null);
+  const [statusBannerError, setStatusBannerError] = useState<string | null>(null);
+  const [detailTargetId, setDetailTargetId] = useState<string | null>(null);
+  const detailQuery = useTenantDetail(detailTargetId);
+  const [copiedText, setCopiedText] = useState<string | null>(null);
+
+  const copyValue = async (val: string) => {
+    try {
+      await navigator.clipboard.writeText(val);
+      setCopiedText(val);
+      window.setTimeout(() => setCopiedText(null), 2000);
+    } catch {
+      // Clipboard blocked in restricted browser contexts
+    }
+  };
+
+  const onboardForm = useForm<OnboardSchoolInput>({
+    resolver: zodResolver(onboardSchoolSchema),
+    defaultValues: {
+      name: '',
+      slug: '',
+      planTier: 'premium',
+      billingCycle: 'yearly',
+      amountMinorUnits: 1200000,
+      adminName: '',
+      adminEmail: '',
+      adminPassword: '',
+    },
+  });
+
+  const statusForm = useForm<UpdateTenantStatusInput>({
+    resolver: zodResolver(updateTenantStatusSchema),
+    defaultValues: { status: 'suspended', reason: '' },
+  });
+
+  const handleOnboardSubmit = async (values: OnboardSchoolInput) => {
+    setOnboardBannerError(null);
+    try {
+      const res = await onboardMutation.mutateAsync(values);
+      setCreatedResult(res);
+      onboardForm.reset();
+      toast({
+        title: 'School Onboarded',
+        description: `${values.name} schema & Admin account provisioned.`,
+        variant: 'success',
+      });
+    } catch (err) {
+      setOnboardBannerError(
+        applyApiErrorsToForm(
+          err,
+          onboardForm.setError,
+          new Set([
+            'name',
+            'slug',
+            'planTier',
+            'billingCycle',
+            'amountMinorUnits',
+            'adminName',
+            'adminEmail',
+            'adminPassword',
+          ]),
+        ),
+      );
+    }
+  };
+
+  const openFeaturesModal = (tenant: SchoolTenantSummary) => {
+    setFeatureTarget(tenant);
+    setLocalFeatures(tenant.features ? { ...tenant.features } : {});
+  };
+
+  const handleSaveFeatures = async () => {
+    if (!featureTarget) return;
+    const merged = {
+      ...(featuresQuery.data ?? {}),
+      ...localFeatures,
+    };
+    try {
+      await featuresMutation.mutateAsync({ tenantId: featureTarget.id, features: merged });
+      toast({
+        title: 'Feature Toggles Updated',
+        description: `Modules saved for ${featureTarget.name}.`,
+        variant: 'success',
+      });
+      setFeatureTarget(null);
+    } catch (err) {
+      toast({
+        title: 'Failed to update features',
+        description: getSafeErrorMessage(err),
+        variant: 'error',
+      });
+    }
+  };
+
+  const handleStatusSubmit = async (values: UpdateTenantStatusInput) => {
+    if (!statusTarget) return;
+    setStatusBannerError(null);
+    try {
+      await statusMutation.mutateAsync({ tenantId: statusTarget.id, payload: values });
+      toast({
+        title: 'Tenant Status Updated',
+        description: `${statusTarget.name} marked as ${values.status}.`,
+        variant: 'success',
+      });
+      setStatusTarget(null);
+    } catch (err) {
+      setStatusBannerError(
+        applyApiErrorsToForm(err, statusForm.setError, new Set(['status', 'reason'])),
+      );
+    }
+  };
+
+  const activeFeatureMap = {
+    ai_smart_notes: true,
+    ai_question_paper: true,
+    ivr_calls: true,
+    whatsapp_alerts: true,
+    bus_tracking: true,
+    digital_library: true,
+    gamification: true,
+    ...(featuresQuery.data ?? {}),
+    ...localFeatures,
+  };
+
+  return (
+    <div className="space-y-6">
+      <PageHeader
+        title="Schools & Feature Toggles"
+        subtitle="Onboard new client schools with isolated Postgres schemas and configure SaaS plan modules."
+        actions={
+          <Button onClick={() => { setCreatedResult(null); setOnboardOpen(true); }}>
+            <Plus className="h-4 w-4" />
+            Onboard New School
+          </Button>
+        }
+      />
+
+      {tenantsQuery.error ? (
+        <AlertBanner variant="error" message={getSafeErrorMessage(tenantsQuery.error)} />
+      ) : null}
+
+      <Card>
+        <CardHeader
+          title="Onboarded School Tenants"
+          description="Manage isolated school compartments, module flags, and active/suspended states."
+        />
+        <CardContent className="p-0">
+          {tenantsQuery.isLoading ? (
+            <div className="space-y-3 p-5">
+              <SkeletonBlock className="h-14" />
+              <SkeletonBlock className="h-14" />
+              <SkeletonBlock className="h-14" />
+            </div>
+          ) : (tenantsQuery.data ?? []).length === 0 ? (
+            <div className="p-6">
+              <EmptyState
+                icon={<Building2 className="h-5 w-5" />}
+                title="No schools onboarded yet"
+                description="Create your first school tenant to automatically provision its database schema and admin credentials."
+                action={
+                  <Button onClick={() => setOnboardOpen(true)}>
+                    <Plus className="h-4 w-4" />
+                    Onboard First School
+                  </Button>
+                }
+              />
+            </div>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-sm">
+                <thead className="border-b border-slate-100 bg-slate-50/70 text-xs font-semibold text-slate-500">
+                  <tr>
+                    <th className="px-5 py-3">School</th>
+                    <th className="px-5 py-3">Plan</th>
+                    <th className="px-5 py-3">Status</th>
+                    <th className="px-5 py-3 text-right">Controls</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {(tenantsQuery.data ?? []).map((tenant) => (
+                    <tr key={tenant.id} className="hover:bg-slate-50/60">
+                      <td className="px-5 py-3.5">
+                        <p className="font-semibold text-slate-900">{tenant.name}</p>
+                        <p className="font-mono text-xs text-slate-500">{tenant.slug}</p>
+                      </td>
+                      <td className="px-5 py-3.5">
+                        <span className="text-xs font-semibold text-slate-800 uppercase">
+                          {tenant.subscription?.planTier ?? 'standard'}
+                        </span>
+                        {tenant.subscription ? (
+                          <p className="text-xs text-slate-500">
+                            {formatCurrencyMinor(
+                              tenant.subscription.amountMinorUnits,
+                              tenant.subscription.currency,
+                            )}{' '}
+                            / {tenant.subscription.billingCycle}
+                          </p>
+                        ) : null}
+                      </td>
+                      <td className="px-5 py-3.5">
+                        <Badge
+                          tone={
+                            tenant.status === 'active'
+                              ? 'emerald'
+                              : tenant.status === 'suspended'
+                                ? 'rose'
+                                : 'amber'
+                          }
+                        >
+                          {tenant.status}
+                        </Badge>
+                      </td>
+                      <td className="px-5 py-3.5 text-right">
+                        <div className="inline-flex items-center gap-2">
+                          <Button
+                            size="sm"
+                            variant="ghost"
+                            onClick={() => setDetailTargetId(tenant.id)}
+                          >
+                            <Eye className="h-3.5 w-3.5" />
+                            Details
+                          </Button>
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            onClick={() => openFeaturesModal(tenant)}
+                          >
+                            <Sliders className="h-3.5 w-3.5" />
+                            Features
+                          </Button>
+                          <Button
+                            size="sm"
+                            variant="ghost"
+                            onClick={() => {
+                              setStatusTarget(tenant);
+                              setStatusBannerError(null);
+                              statusForm.reset({
+                                status: tenant.status === 'suspended' ? 'active' : 'suspended',
+                                reason: '',
+                              });
+                            }}
+                          >
+                            <Power className="h-3.5 w-3.5" />
+                            Status
+                          </Button>
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </CardContent>
+      </Card>
+
+      {/* School Onboarding Modal */}
+      <Modal
+        open={onboardOpen}
+        onOpenChange={setOnboardOpen}
+        title="Onboard New School"
+        description="Auto-creates an isolated database schema and provisions the primary School Admin account."
+      >
+        {createdResult ? (
+          <div className="space-y-4">
+            <AlertBanner
+              variant="success"
+              title="School Schema Provisioned"
+              message={`${createdResult.tenant?.name ?? 'School'} is ready. Share the login details securely with the School Admin.`}
+            />
+            {createdResult.adminCredentials ? (
+              <div className="rounded-xl border border-slate-200 bg-slate-50 p-4 text-xs">
+                <p className="font-semibold text-slate-700">Initial School Admin Credentials</p>
+                <p className="mt-1.5">
+                  School Slug:{' '}
+                  <span className="font-mono font-semibold text-slate-900">
+                    {createdResult.tenant?.slug}
+                  </span>
+                </p>
+                <p className="mt-1">
+                  Email:{' '}
+                  <span className="font-mono font-semibold text-slate-900">
+                    {createdResult.adminCredentials.email}
+                  </span>
+                </p>
+                {createdResult.adminCredentials.temporaryPassword ? (
+                  <div className="mt-1.5 flex items-center justify-between gap-2">
+                    <p>
+                      Temporary Password:{' '}
+                      <span className="font-mono font-semibold text-teal-800 select-all">
+                        {createdResult.adminCredentials.temporaryPassword}
+                      </span>
+                    </p>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      onClick={() => void copyValue(createdResult.adminCredentials!.temporaryPassword!)}
+                    >
+                      {copiedText === createdResult.adminCredentials.temporaryPassword ? (
+                        <Check className="h-3 w-3 text-emerald-600" />
+                      ) : (
+                        <Copy className="h-3 w-3" />
+                      )}
+                      Copy
+                    </Button>
+                  </div>
+                ) : (
+                  <p className="mt-1.5 text-amber-700">
+                    Backend provisioned the admin account without returning a plain-text password in
+                    the response. Check your backend server logs / email service or set a custom
+                    password during onboarding if supported.
+                  </p>
+                )}
+              </div>
+            ) : null}
+            <Button className="w-full" onClick={() => setOnboardOpen(false)}>
+              Done
+            </Button>
+          </div>
+        ) : (
+          <form onSubmit={onboardForm.handleSubmit(handleOnboardSubmit)} className="space-y-4" noValidate>
+            {onboardBannerError ? <AlertBanner variant="error" message={onboardBannerError} /> : null}
+
+            <div className="grid gap-4 sm:grid-cols-2">
+              <FieldWrapper
+                label="School Name"
+                required
+                error={onboardForm.formState.errors.name?.message}
+              >
+                <Input
+                  placeholder="Sunrise Academy"
+                  hasError={Boolean(onboardForm.formState.errors.name)}
+                  {...onboardForm.register('name')}
+                />
+              </FieldWrapper>
+              <FieldWrapper
+                label="Workspace Slug"
+                required
+                error={onboardForm.formState.errors.slug?.message}
+              >
+                <Input
+                  placeholder="sunrise-academy"
+                  hasError={Boolean(onboardForm.formState.errors.slug)}
+                  {...onboardForm.register('slug')}
+                />
+              </FieldWrapper>
+            </div>
+
+            <div className="grid gap-4 sm:grid-cols-3">
+              <FieldWrapper
+                label="Plan Tier"
+                required
+                error={onboardForm.formState.errors.planTier?.message}
+              >
+                <SelectInput {...onboardForm.register('planTier')}>
+                  <option value="basic">Basic</option>
+                  <option value="standard">Standard</option>
+                  <option value="premium">Premium</option>
+                </SelectInput>
+              </FieldWrapper>
+              <FieldWrapper
+                label="Billing Cycle"
+                required
+                error={onboardForm.formState.errors.billingCycle?.message}
+              >
+                <SelectInput {...onboardForm.register('billingCycle')}>
+                  <option value="monthly">Monthly</option>
+                  <option value="yearly">Yearly</option>
+                </SelectInput>
+              </FieldWrapper>
+              <FieldWrapper
+                label="Fee (Minor Units / Paise)"
+                required
+                error={onboardForm.formState.errors.amountMinorUnits?.message}
+              >
+                <Input
+                  type="number"
+                  hasError={Boolean(onboardForm.formState.errors.amountMinorUnits)}
+                  {...onboardForm.register('amountMinorUnits', { valueAsNumber: true })}
+                />
+              </FieldWrapper>
+            </div>
+
+            <div className="grid gap-4 sm:grid-cols-2">
+              <FieldWrapper
+                label="Primary Admin Name"
+                required
+                error={onboardForm.formState.errors.adminName?.message}
+              >
+                <Input
+                  placeholder="Principal Rao"
+                  hasError={Boolean(onboardForm.formState.errors.adminName)}
+                  {...onboardForm.register('adminName')}
+                />
+              </FieldWrapper>
+              <FieldWrapper
+                label="Primary Admin Email"
+                required
+                error={onboardForm.formState.errors.adminEmail?.message}
+              >
+                <Input
+                  type="email"
+                  placeholder="principal@sunrise.edu.in"
+                  hasError={Boolean(onboardForm.formState.errors.adminEmail)}
+                  {...onboardForm.register('adminEmail')}
+                />
+              </FieldWrapper>
+            </div>
+
+            <FieldWrapper
+              label="Admin Password (Optional)"
+              error={onboardForm.formState.errors.adminPassword?.message}
+              hint="Leave blank if your backend auto-generates a temporary password."
+            >
+              <PasswordInput
+                placeholder="Optional initial password (min 8 chars)"
+                hasError={Boolean(onboardForm.formState.errors.adminPassword)}
+                {...onboardForm.register('adminPassword')}
+              />
+            </FieldWrapper>
+
+            <div className="flex justify-end gap-2 pt-2">
+              <Button type="button" variant="outline" onClick={() => setOnboardOpen(false)}>
+                Cancel
+              </Button>
+              <Button type="submit" isLoading={onboardMutation.isPending}>
+                Create School Schema
+              </Button>
+            </div>
+          </form>
+        )}
+      </Modal>
+
+      {/* Feature Toggles Modal */}
+      <Modal
+        open={Boolean(featureTarget)}
+        onOpenChange={(open) => !open && setFeatureTarget(null)}
+        title={`Module Toggles — ${featureTarget?.name ?? ''}`}
+        description="Enable or disable SaaS capabilities per school plan."
+      >
+        {featuresQuery.isLoading ? (
+          <div className="space-y-3">
+            <SkeletonBlock className="h-12" />
+            <SkeletonBlock className="h-12" />
+          </div>
+        ) : (
+          <div className="space-y-3">
+            {(Object.keys(TENANT_FEATURE_LABELS) as TenantFeatureKey[]).map((key) => {
+              const meta = TENANT_FEATURE_LABELS[key];
+              const Icon = meta.icon;
+              const checked = Boolean(activeFeatureMap[key]);
+              return (
+                <div
+                  key={key}
+                  className="flex items-center justify-between gap-3 rounded-xl border border-slate-200/80 p-3.5"
+                >
+                  <div className="flex items-start gap-3">
+                    <div className="mt-0.5 rounded-lg bg-teal-50 p-2 text-teal-700">
+                      <Icon className="h-4 w-4" />
+                    </div>
+                    <div>
+                      <p className="text-sm font-semibold text-slate-900">{meta.label}</p>
+                      <p className="text-xs text-slate-500">{meta.description}</p>
+                    </div>
+                  </div>
+                  <ToggleSwitch
+                    checked={checked}
+                    ariaLabel={meta.label}
+                    onCheckedChange={(val) =>
+                      setLocalFeatures((prev) => ({ ...prev, [key]: val }))
+                    }
+                  />
+                </div>
+              );
+            })}
+            <div className="flex justify-end gap-2 pt-3">
+              <Button variant="outline" onClick={() => setFeatureTarget(null)}>
+                Cancel
+              </Button>
+              <Button onClick={() => void handleSaveFeatures()} isLoading={featuresMutation.isPending}>
+                Save Module Toggles
+              </Button>
+            </div>
+          </div>
+        )}
+      </Modal>
+
+      {/* Status Modal */}
+      <Modal
+        open={Boolean(statusTarget)}
+        onOpenChange={(open) => !open && setStatusTarget(null)}
+        title={`Update Status — ${statusTarget?.name ?? ''}`}
+        description="Suspend, reactivate, or archive tenant access."
+      >
+        <form onSubmit={statusForm.handleSubmit(handleStatusSubmit)} className="space-y-4" noValidate>
+          {statusBannerError ? <AlertBanner variant="error" message={statusBannerError} /> : null}
+          <FieldWrapper label="Target Status" required>
+            <SelectInput {...statusForm.register('status')}>
+              <option value="active">Active</option>
+              <option value="suspended">Suspended</option>
+              <option value="archived">Archived</option>
+            </SelectInput>
+          </FieldWrapper>
+          <FieldWrapper
+            label="Audit Reason"
+            required
+            error={statusForm.formState.errors.reason?.message}
+          >
+            <Input
+              placeholder="e.g. SaaS subscription overdue"
+              hasError={Boolean(statusForm.formState.errors.reason)}
+              {...statusForm.register('reason')}
+            />
+          </FieldWrapper>
+          <div className="flex justify-end gap-2 pt-2">
+            <Button type="button" variant="outline" onClick={() => setStatusTarget(null)}>
+              Cancel
+            </Button>
+            <Button type="submit" isLoading={statusMutation.isPending}>
+              Apply Status
+            </Button>
+          </div>
+        </form>
+      </Modal>
+      {/* Tenant Detail Modal */}
+      <Modal
+        open={Boolean(detailTargetId)}
+        onOpenChange={(open) => !open && setDetailTargetId(null)}
+        title="School Workspace Details"
+        description="Isolated PostgreSQL schema, subscription & active modules."
+      >
+        {detailQuery.isLoading ? (
+          <SkeletonBlock className="h-28" />
+        ) : detailQuery.error ? (
+          <AlertBanner variant="error" message={getSafeErrorMessage(detailQuery.error)} />
+        ) : detailQuery.data ? (
+          <div className="space-y-3 text-xs">
+            <div className="rounded-xl border border-slate-200 bg-slate-50 p-4 space-y-1.5">
+              <p>School Name: <strong className="text-slate-900">{detailQuery.data.name}</strong></p>
+              <p>Workspace Slug: <span className="font-mono font-semibold">{detailQuery.data.slug}</span></p>
+              {detailQuery.data.schemaName ? (
+                <p>Schema Compartment: <span className="font-mono">{detailQuery.data.schemaName}</span></p>
+              ) : null}
+              <p>Status: <Badge tone={detailQuery.data.status === 'active' ? 'emerald' : 'amber'}>{detailQuery.data.status}</Badge></p>
+            </div>
+            <Button className="w-full" onClick={() => setDetailTargetId(null)}>Close</Button>
+          </div>
+        ) : null}
+      </Modal>
+    </div>
+  );
+}

@@ -1,0 +1,123 @@
+import { ApiError, parseErrorBody } from '@/api/errors';
+import { FEE_BLOCKED_ROLES, type UserRole } from '@/shared/types/auth';
+
+interface ClientRuntimeContext {
+  getTenantSlug: () => string | null;
+  getActiveRole: () => UserRole | null;
+  onUnauthorized?: () => void;
+}
+
+const runtimeContext: ClientRuntimeContext = {
+  getTenantSlug: () => null,
+  getActiveRole: () => null,
+};
+
+export function configureApiClient(ctx: Partial<ClientRuntimeContext>): void {
+  if (ctx.getTenantSlug) runtimeContext.getTenantSlug = ctx.getTenantSlug;
+  if (ctx.getActiveRole) runtimeContext.getActiveRole = ctx.getActiveRole;
+  if (ctx.onUnauthorized) runtimeContext.onUnauthorized = ctx.onUnauthorized;
+}
+
+export interface ApiRequestOptions extends Omit<RequestInit, 'body'> {
+  body?: unknown;
+  tenantSlug?: string | null;
+  skipTenantHeader?: boolean;
+  query?: Record<string, string | number | boolean | undefined | null>;
+}
+
+function isFeeEndpoint(path: string): boolean {
+  return path.startsWith('/api/v1/fees') || /\/api\/v1\/parent\/children\/[^/]+\/fees/.test(path);
+}
+
+function buildUrl(
+  path: string,
+  query?: Record<string, string | number | boolean | undefined | null>,
+): string {
+  if (!query) return path;
+  const params = new URLSearchParams();
+  for (const [k, v] of Object.entries(query)) {
+    if (v !== undefined && v !== null && v !== '') {
+      params.set(k, String(v));
+    }
+  }
+  const qs = params.toString();
+  return qs ? `${path}?${qs}` : path;
+}
+
+export async function apiRequest<T>(path: string, options: ApiRequestOptions = {}): Promise<T> {
+  const activeRole = runtimeContext.getActiveRole();
+  if (activeRole && FEE_BLOCKED_ROLES.has(activeRole) && isFeeEndpoint(path)) {
+    throw new ApiError({
+      status: 403,
+      code: 'FORBIDDEN_FEE_ISOLATION',
+      message: 'Fee modules are strictly hidden for your role.',
+      fieldErrors: {},
+    });
+  }
+
+  const headers = new Headers(options.headers);
+  if (options.body !== undefined && !headers.has('Content-Type')) {
+    headers.set('Content-Type', 'application/json');
+  }
+  if (!headers.has('Accept')) {
+    headers.set('Accept', 'application/json');
+  }
+
+  const slug = options.tenantSlug !== undefined ? options.tenantSlug : runtimeContext.getTenantSlug();
+  if (!options.skipTenantHeader && slug) {
+    headers.set('X-Tenant-Slug', slug);
+  }
+
+  const url = buildUrl(path, options.query);
+  let response: Response;
+
+  try {
+    response = await fetch(url, {
+      ...options,
+      headers,
+      credentials: 'include',
+      body: options.body !== undefined ? JSON.stringify(options.body) : undefined,
+    });
+  } catch {
+    throw new ApiError({
+      status: 0,
+      code: 'NETWORK_ERROR',
+      message: 'Unable to reach the server. Check your connection and try again.',
+      fieldErrors: {},
+    });
+  }
+
+  const contentType = response.headers.get('content-type') || '';
+  let parsedBody: unknown;
+  if (contentType.includes('application/json')) {
+    try {
+      parsedBody = await response.json();
+    } catch {
+      parsedBody = null;
+    }
+  } else {
+    try {
+      const text = await response.text();
+      parsedBody = text ? { message: text } : null;
+    } catch {
+      parsedBody = null;
+    }
+  }
+
+  if (!response.ok) {
+    if (response.status === 401 && path !== '/api/auth/sign-in/email' && path !== '/api/v1/auth/me') {
+      runtimeContext.onUnauthorized?.();
+    }
+    throw parseErrorBody(parsedBody, response.status);
+  }
+
+  if (parsedBody && typeof parsedBody === 'object' && 'success' in parsedBody) {
+    const envelope = parsedBody as { success: boolean; data?: T; error?: unknown };
+    if (!envelope.success) {
+      throw parseErrorBody(parsedBody, response.status);
+    }
+    return envelope.data as T;
+  }
+
+  return parsedBody as T;
+}

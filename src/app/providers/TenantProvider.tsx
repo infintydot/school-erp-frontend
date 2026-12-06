@@ -1,0 +1,69 @@
+import { useCallback, useMemo, useState, type ReactNode } from 'react';
+import { useQuery } from '@tanstack/react-query';
+import { authService } from '@/features/auth/services/authService';
+import { getSafeErrorMessage } from '@/api/errors';
+import { isSubdomainLocked, resolveInitialTenantSlug } from '@/shared/lib/tenant';
+import type { TenantFeatureKey } from '@/shared/types/auth';
+import { TenantContext } from './TenantContext';
+
+export function TenantProvider({ children }: { children: ReactNode }) {
+  const [tenantSlug, setTenantSlugState] = useState<string | null>(() => resolveInitialTenantSlug());
+  const isSubdomainFixed = useMemo(() => isSubdomainLocked(), []);
+
+  const tenantQuery = useQuery({
+    queryKey: ['tenant-info', tenantSlug],
+    queryFn: () => authService.getTenantInfo(tenantSlug!),
+    enabled: Boolean(tenantSlug),
+    retry: false,
+  });
+
+  const setTenantSlug = useCallback(
+    (nextSlug: string | null) => {
+      if (isSubdomainFixed) return;
+      const cleaned = nextSlug?.trim().toLowerCase() || null;
+      setTenantSlugState(cleaned);
+    },
+    [isSubdomainFixed],
+  );
+
+  const refetchTenant = useCallback(async () => {
+    await tenantQuery.refetch();
+  }, [tenantQuery]);
+
+  const tenantInfo = tenantQuery.data ?? null;
+
+  const hasFeature = useCallback(
+    (feature: TenantFeatureKey): boolean => {
+      if (!tenantInfo) return true;
+      return tenantInfo.features[feature] !== false;
+    },
+    [tenantInfo],
+  );
+
+  const error = tenantQuery.error ? getSafeErrorMessage(tenantQuery.error) : null;
+
+  const value = useMemo(
+    () => ({
+      tenantSlug,
+      setTenantSlug,
+      tenantInfo,
+      isLoading: tenantQuery.isLoading,
+      error,
+      isSubdomainFixed,
+      refetchTenant,
+      hasFeature,
+    }),
+    [
+      tenantSlug,
+      setTenantSlug,
+      tenantInfo,
+      tenantQuery.isLoading,
+      error,
+      isSubdomainFixed,
+      refetchTenant,
+      hasFeature,
+    ],
+  );
+
+  return <TenantContext.Provider value={value}>{children}</TenantContext.Provider>;
+}
