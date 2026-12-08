@@ -36,10 +36,10 @@ export function PublicJoinPage() {
   const { code: routeCode } = useParams<{ code?: string }>();
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
-  const { tenantSlug: ctxSlug, setTenantSlug } = useTenant();
+  const { tenantSlug: ctxSlug, setTenantSlug, isSubdomainFixed, tenantInfo } = useTenant();
 
   const queryTenant = searchParams.get('tenant')?.trim().toLowerCase() || null;
-  const effectiveTenant = queryTenant || ctxSlug || '';
+  const effectiveTenant = isSubdomainFixed ? ctxSlug || '' : queryTenant || ctxSlug || '';
 
   const [manualCode, setManualCode] = useState(routeCode ?? '');
   const [manualSlug, setManualSlug] = useState(effectiveTenant);
@@ -88,10 +88,10 @@ export function PublicJoinPage() {
   const handleLookupCode = (e: React.FormEvent) => {
     e.preventDefault();
     const cleanedCode = manualCode.trim().toUpperCase();
-    const cleanedSlug = manualSlug.trim().toLowerCase();
+    const cleanedSlug = isSubdomainFixed ? ctxSlug || '' : manualSlug.trim().toLowerCase();
     if (!cleanedCode) return;
-    if (cleanedSlug) setTenantSlug(cleanedSlug);
-    const qs = cleanedSlug ? `?tenant=${encodeURIComponent(cleanedSlug)}` : '';
+    if (!isSubdomainFixed && cleanedSlug) setTenantSlug(cleanedSlug);
+    const qs = !isSubdomainFixed && cleanedSlug ? `?tenant=${encodeURIComponent(cleanedSlug)}` : '';
     navigate(`/join/${encodeURIComponent(cleanedCode)}${qs}`);
   };
 
@@ -133,7 +133,9 @@ export function PublicJoinPage() {
         </div>
         <div>
           <p className="text-sm font-bold text-slate-900">
-            {import.meta.env.VITE_APP_NAME || 'Smart School ERP'}
+            {isSubdomainFixed && tenantInfo
+              ? tenantInfo.name
+              : import.meta.env.VITE_APP_NAME || 'Smart School ERP'}
           </p>
           <p className="text-xs text-slate-500">Self-Service School Onboarding</p>
         </div>
@@ -170,13 +172,15 @@ export function PublicJoinPage() {
             <p className="text-xs text-slate-500">
               Enter the invite code shared by your School Admin or Class Teacher to register yourself.
             </p>
-            <FieldWrapper label="School Workspace Slug" required>
-              <Input
-                value={manualSlug}
-                onChange={(e) => setManualSlug(e.target.value)}
-                placeholder="e.g. st-marys-demo"
-              />
-            </FieldWrapper>
+            {!isSubdomainFixed ? (
+              <FieldWrapper label="School Workspace Slug" required>
+                <Input
+                  value={manualSlug}
+                  onChange={(e) => setManualSlug(e.target.value)}
+                  placeholder="e.g. st-marys-demo"
+                />
+              </FieldWrapper>
+            ) : null}
             <FieldWrapper label="Invite Code" required>
               <Input
                 value={manualCode}

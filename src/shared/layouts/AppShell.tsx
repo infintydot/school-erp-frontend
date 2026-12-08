@@ -2,9 +2,11 @@ import { useMemo, useState, type ReactNode } from 'react';
 import { NavLink, Outlet, useNavigate } from 'react-router-dom';
 import {
   ArrowLeftRight,
+  BookOpen,
   ChevronLeft,
   ChevronRight,
   Download,
+  ExternalLink,
   GraduationCap,
   LogOut,
   Menu,
@@ -29,6 +31,9 @@ const MOBILE_PWA_ROLES: ReadonlySet<UserRole> = new Set([
   'STUDENT',
   'PARENT',
 ]);
+
+const DEFAULT_HELP_GUIDE_URL =
+  'https://app.notion.com/p/Smart-School-ERP-Platform-User-Guide-430aeaf27bbb813dab22c2e75d0c1282?source=copy_link';
 
 interface BeforeInstallPromptEvent extends Event {
   prompt: () => Promise<void>;
@@ -61,6 +66,7 @@ export function AppShell({ children }: { children?: ReactNode }) {
   const mobilePrimaryItems = navItems.filter((item) => item.mobilePrimary).slice(0, 4);
   const hasMultipleRoles = user.effectiveRoles.length > 1;
   const isFeeBlocked = FEE_BLOCKED_ROLES.has(activeRole);
+  const helpGuideUrl = (import.meta.env.VITE_HELP_GUIDE_URL || DEFAULT_HELP_GUIDE_URL).trim();
 
   const handleRoleSwitch = (nextRole: UserRole) => {
     switchActiveRole(nextRole);
@@ -138,6 +144,27 @@ export function AppShell({ children }: { children?: ReactNode }) {
         </nav>
 
         <div className="border-t border-slate-100 p-3">
+          {helpGuideUrl ? (
+            <a
+              href={helpGuideUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className={cn(
+                'mb-2 flex items-center gap-2.5 rounded-xl px-3 py-2 text-xs font-semibold text-slate-600 transition hover:bg-teal-50 hover:text-teal-800',
+                collapsed && 'justify-center px-2',
+              )}
+              title="Help & User Guide"
+            >
+              <BookOpen className="h-4 w-4 shrink-0 text-teal-700" />
+              {!collapsed ? (
+                <>
+                  <span className="flex-1 truncate">Help &amp; User Guide</span>
+                  <ExternalLink className="h-3 w-3 shrink-0 opacity-60" />
+                </>
+              ) : null}
+            </a>
+          ) : null}
+
           {!collapsed && isFeeBlocked ? (
             <div className="mb-3 flex items-center gap-2 rounded-xl bg-emerald-50/70 px-3 py-2 text-[11px] font-medium text-emerald-800">
               <ShieldCheck className="h-3.5 w-3.5 shrink-0" />
@@ -303,6 +330,19 @@ export function AppShell({ children }: { children?: ReactNode }) {
             </nav>
 
             <div className="border-t border-slate-100 p-4">
+              {helpGuideUrl ? (
+                <a
+                  href={helpGuideUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  onClick={() => setMobileMenuOpen(false)}
+                  className="mb-3 flex w-full items-center gap-2.5 rounded-xl border border-teal-200/80 bg-teal-50/60 px-3 py-2 text-xs font-semibold text-teal-800 hover:bg-teal-50"
+                >
+                  <BookOpen className="h-4 w-4 shrink-0" />
+                  <span className="flex-1">Help &amp; User Guide</span>
+                  <ExternalLink className="h-3.5 w-3.5 shrink-0 opacity-70" />
+                </a>
+              ) : null}
               <button
                 type="button"
                 onClick={() => {

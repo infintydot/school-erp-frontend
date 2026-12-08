@@ -37,7 +37,7 @@ export function OnboardingHubPanel({
   mode: 'admin' | 'class-teacher';
 }) {
   const { toast } = useToast();
-  const { tenantSlug } = useTenant();
+  const { tenantSlug, isSubdomainFixed } = useTenant();
   const classes = useClasses();
 
   const [statusFilter, setStatusFilter] = useState<OnboardingRequestStatus>('pending');
@@ -65,7 +65,7 @@ export function OnboardingHubPanel({
 
   const buildShareUrl = (code: string): string => {
     const origin = typeof window !== 'undefined' ? window.location.origin : '';
-    const qs = tenantSlug ? `?tenant=${encodeURIComponent(tenantSlug)}` : '';
+    const qs = !isSubdomainFixed && tenantSlug ? `?tenant=${encodeURIComponent(tenantSlug)}` : '';
     return `${origin}/join/${encodeURIComponent(code)}${qs}`;
   };
 
