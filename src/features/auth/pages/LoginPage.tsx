@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
-import { useNavigate } from 'react-router-dom';
-import { Building2, GraduationCap, Lock, ShieldCheck, Sparkles } from 'lucide-react';
+import { Link, useNavigate } from 'react-router-dom';
+import { Building2, GraduationCap, Link2, Lock, ShieldCheck, Sparkles } from 'lucide-react';
 import { useAuth } from '@/app/providers/AuthContext';
 import { useTenant } from '@/app/providers/TenantContext';
 import { useToast } from '@/app/providers/ToastContext';
@@ -288,6 +288,18 @@ export function LoginPage() {
             <Button type="submit" className="w-full" size="lg" isLoading={isSubmitting}>
               Sign In Securely
             </Button>
+
+            {loginMode === 'school' ? (
+              <div className="border-t border-slate-100 pt-3 text-center">
+                <Link
+                  to={`/join${(watchedSlug?.trim().toLowerCase() || tenantSlug) ? `?tenant=${encodeURIComponent(watchedSlug?.trim().toLowerCase() || tenantSlug || '')}` : ''}`}
+                  className="inline-flex items-center gap-1.5 text-xs font-semibold text-teal-700 hover:text-teal-800 hover:underline"
+                >
+                  <Link2 className="h-3.5 w-3.5" />
+                  Have a school invite code? Self-register here
+                </Link>
+              </div>
+            ) : null}
           </form>
         </div>
       </div>

@@ -1,4 +1,5 @@
 import { Activity, CheckCircle2 } from 'lucide-react';
+import { getSafeErrorMessage } from '@/api/errors';
 import { AlertBanner } from '@/shared/components/ui/AlertBanner';
 import { Badge } from '@/shared/components/ui/Badge';
 import { Card, CardContent, CardHeader } from '@/shared/components/ui/Card';
@@ -27,10 +28,9 @@ export function ParentActivityPage() {
         }
       />
 
-      <AlertBanner
-        variant="info"
-        message="Behavior ratings timeline uses a typed local adapter (// TODO: wire GET /api/v1/parent/children/:studentId/attendance-activity)."
-      />
+      {activity.error ? (
+        <AlertBanner variant="error" message={getSafeErrorMessage(activity.error)} />
+      ) : null}
 
       <Card>
         <CardHeader title="Today's Attendance Status" action={<CheckCircle2 className="h-4 w-4 text-emerald-600" />} />
@@ -60,19 +60,25 @@ export function ParentActivityPage() {
       <Card>
         <CardHeader title="5-Star Behavior, Sports & Extracurricular Updates" action={<Activity className="h-4 w-4 text-teal-700" />} />
         <CardContent className="divide-y divide-slate-100 p-0">
-          {(activity.data ?? []).map((item) => (
-            <div key={item.id} className="flex flex-wrap items-start justify-between gap-3 px-5 py-4">
-              <div>
-                <div className="flex items-center gap-2">
-                  <Badge tone="teal" className="capitalize">{item.category}</Badge>
-                  <span className="text-xs text-slate-500">by {item.teacherName}</span>
+          {(activity.data ?? []).length === 0 ? (
+            <p className="p-6 text-center text-sm text-slate-500">
+              No behavior or activity ratings recorded yet.
+            </p>
+          ) : (
+            (activity.data ?? []).map((item) => (
+              <div key={item.id} className="flex flex-wrap items-start justify-between gap-3 px-5 py-4">
+                <div>
+                  <div className="flex items-center gap-2">
+                    <Badge tone="teal" className="capitalize">{item.category}</Badge>
+                    <span className="text-xs text-slate-500">by {item.teacherName}</span>
+                  </div>
+                  <p className="mt-1.5 text-sm text-slate-800">{item.remarks}</p>
+                  <p className="mt-1 text-[11px] text-slate-400">{formatDateTime(item.createdAt)}</p>
                 </div>
-                <p className="mt-1.5 text-sm text-slate-800">{item.remarks}</p>
-                <p className="mt-1 text-[11px] text-slate-400">{formatDateTime(item.createdAt)}</p>
+                <StarRating value={item.rating} readOnly />
               </div>
-              <StarRating value={item.rating} readOnly />
-            </div>
-          ))}
+            ))
+          )}
         </CardContent>
       </Card>
     </div>

@@ -33,7 +33,7 @@ export function TransportPage() {
 
   const routeForm = useForm<CreateRouteInput>({
     resolver: zodResolver(createRouteSchema),
-    defaultValues: { routeName: '', busNumber: '', driverName: '', driverPhone: '', stopsText: '' },
+    defaultValues: { routeCode: '', routeName: '', busNumber: '', driverName: '', driverPhone: '', stopsText: '' },
   });
 
   const gpsForm = useForm<GpsPingInput>({
@@ -76,11 +76,14 @@ export function TransportPage() {
           <CardContent className="space-y-5">
             <form onSubmit={routeForm.handleSubmit(onCreateRoute)} className="space-y-3" noValidate>
               {routeErr ? <AlertBanner variant="error" message={routeErr} /> : null}
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-3 gap-3">
+                <FieldWrapper label="Route Code" required error={routeForm.formState.errors.routeCode?.message}>
+                  <Input placeholder="BUS-01" {...routeForm.register('routeCode')} />
+                </FieldWrapper>
                 <FieldWrapper label="Route Name" required error={routeForm.formState.errors.routeName?.message}>
                   <Input placeholder="Route 1 - Adyar" {...routeForm.register('routeName')} />
                 </FieldWrapper>
-                <FieldWrapper label="Bus Number" required error={routeForm.formState.errors.busNumber?.message}>
+                <FieldWrapper label="Vehicle Number" required error={routeForm.formState.errors.busNumber?.message}>
                   <Input placeholder="TN-01-SC-101" {...routeForm.register('busNumber')} />
                 </FieldWrapper>
               </div>

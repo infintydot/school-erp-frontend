@@ -8,8 +8,8 @@ import { useStudentBadges, useStudentLibrary } from '../hooks/useStudent';
 
 export function StudentLibraryPage() {
   const { hasFeature } = useTenant();
-  const badges = useStudentBadges();
-  const library = useStudentLibrary();
+  const badges = useStudentBadges(hasFeature('gamification'));
+  const library = useStudentLibrary(hasFeature('digital_library'));
 
   return (
     <div className="space-y-6">

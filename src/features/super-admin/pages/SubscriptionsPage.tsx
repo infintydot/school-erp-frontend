@@ -23,7 +23,7 @@ import {
   updateSubscriptionSchema,
   type UpdateSubscriptionInput,
 } from '../schemas/superAdminSchemas';
-import type { SchoolTenantSummary } from '../types/superAdminTypes';
+import type { DueSubscriptionItem, SchoolTenantSummary } from '../types/superAdminTypes';
 
 const DEFAULT_PERIOD_START = new Date().toISOString().slice(0, 10);
 const DEFAULT_PERIOD_END = new Date(Date.now() + 365 * 86400_000).toISOString().slice(0, 10);
@@ -35,8 +35,10 @@ export function SubscriptionsPage() {
   const enforceMutation = useEnforceOverdue();
   const updateSubMutation = useUpdateSubscription();
 
-  const [editTarget, setEditTarget] = useState<SchoolTenantSummary | null>(null);
+  const [editTarget, setEditTarget] = useState<{ tenantId: string; name: string } | null>(null);
   const [subError, setSubError] = useState<string | null>(null);
+
+  const tenantById = new Map((tenantsQuery.data ?? []).map((t) => [t.id, t]));
 
   const form = useForm<UpdateSubscriptionInput>({
     resolver: zodResolver(updateSubscriptionSchema),
@@ -75,7 +77,7 @@ export function SubscriptionsPage() {
     if (!editTarget) return;
     setSubError(null);
     try {
-      await updateSubMutation.mutateAsync({ tenantId: editTarget.id, payload: values });
+      await updateSubMutation.mutateAsync({ tenantId: editTarget.tenantId, payload: values });
       toast({
         title: 'Subscription Updated',
         description: `${editTarget.name} plan updated to ${values.planTier.toUpperCase()}.`,
@@ -101,11 +103,11 @@ export function SubscriptionsPage() {
     }
   };
 
-  const openEditModal = (tenant: SchoolTenantSummary) => {
-    setEditTarget(tenant);
+  const openEditForTenant = (tenant: SchoolTenantSummary) => {
+    setEditTarget({ tenantId: tenant.id, name: tenant.name });
     setSubError(null);
     form.reset({
-      planTier: tenant.subscription?.planTier ?? 'premium',
+      planTier: tenant.subscription?.planTier ?? tenant.planTier ?? 'premium',
       billingCycle: tenant.subscription?.billingCycle ?? 'yearly',
       status: (tenant.subscription?.status as UpdateSubscriptionInput['status']) ?? 'active',
       amountMinorUnits: tenant.subscription?.amountMinorUnits ?? 1200000,
@@ -113,6 +115,24 @@ export function SubscriptionsPage() {
       currentPeriodStart: tenant.subscription?.currentPeriodStart?.slice(0, 10) ?? DEFAULT_PERIOD_START,
       currentPeriodEnd:
         tenant.subscription?.currentPeriodEnd?.slice(0, 10) ?? DEFAULT_PERIOD_END,
+    });
+  };
+
+  const openEditForSubscription = (sub: DueSubscriptionItem) => {
+    const school = tenantById.get(sub.tenantId);
+    setEditTarget({
+      tenantId: sub.tenantId,
+      name: school?.name ?? `Tenant ${sub.tenantId.slice(0, 8)}`,
+    });
+    setSubError(null);
+    form.reset({
+      planTier: sub.planTier ?? 'premium',
+      billingCycle: sub.billingCycle ?? 'yearly',
+      status: (sub.status as UpdateSubscriptionInput['status']) ?? 'active',
+      amountMinorUnits: sub.amountMinorUnits ?? 1200000,
+      currency: sub.currency ?? 'INR',
+      currentPeriodStart: sub.currentPeriodStart?.slice(0, 10) ?? DEFAULT_PERIOD_START,
+      currentPeriodEnd: sub.currentPeriodEnd?.slice(0, 10) ?? DEFAULT_PERIOD_END,
     });
   };
 
@@ -153,26 +173,32 @@ export function SubscriptionsPage() {
             />
           ) : (
             <div className="divide-y divide-slate-100">
-              {(dueQuery.data ?? []).map((item) => (
-                <div key={item.id} className="flex flex-wrap items-center justify-between gap-3 py-3">
-                  <div>
-                    <p className="text-sm font-semibold text-slate-900">{item.name}</p>
-                    <p className="text-xs text-slate-500">
-                      Due: {formatDateShort(item.subscription?.currentPeriodEnd)} •{' '}
-                      {formatCurrencyMinor(
-                        item.subscription?.amountMinorUnits,
-                        item.subscription?.currency,
-                      )}
-                    </p>
+              {(dueQuery.data ?? []).map((item) => {
+                const school = tenantById.get(item.tenantId);
+                return (
+                  <div key={item.id} className="flex flex-wrap items-center justify-between gap-3 py-3">
+                    <div>
+                      <p className="text-sm font-semibold text-slate-900">
+                        {school?.name ?? `Tenant ${item.tenantId.slice(0, 8)}`}
+                      </p>
+                      <p className="text-xs text-slate-500">
+                        Due: {formatDateShort(item.currentPeriodEnd)} •{' '}
+                        {formatCurrencyMinor(item.amountMinorUnits, item.currency)}
+                      </p>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <Badge tone="amber">{item.status ?? 'due'}</Badge>
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        onClick={() => openEditForSubscription(item)}
+                      >
+                        Update Plan
+                      </Button>
+                    </div>
                   </div>
-                  <div className="flex items-center gap-2">
-                    <Badge tone="amber">{item.subscription?.status ?? 'due'}</Badge>
-                    <Button size="sm" variant="outline" onClick={() => openEditModal(item)}>
-                      Update Plan
-                    </Button>
-                  </div>
-                </div>
-              ))}
+                );
+              })}
             </div>
           )}
         </CardContent>
@@ -207,19 +233,21 @@ export function SubscriptionsPage() {
                       <td className="px-5 py-3 text-xs uppercase text-slate-600">
                         {t.subscription
                           ? `${t.subscription.planTier} (${t.subscription.billingCycle})`
-                          : 'Unassigned'}
+                          : t.planTier ?? 'basic'}
                       </td>
                       <td className="px-5 py-3 font-mono text-xs text-slate-700">
-                        {formatCurrencyMinor(
-                          t.subscription?.amountMinorUnits,
-                          t.subscription?.currency,
-                        )}
+                        {t.subscription
+                          ? formatCurrencyMinor(
+                              t.subscription.amountMinorUnits,
+                              t.subscription.currency,
+                            )
+                          : '—'}
                       </td>
                       <td className="px-5 py-3 text-xs text-slate-500">
                         {formatDateShort(t.subscription?.currentPeriodEnd)}
                       </td>
                       <td className="px-5 py-3 text-right">
-                        <Button size="sm" variant="outline" onClick={() => openEditModal(t)}>
+                        <Button size="sm" variant="outline" onClick={() => openEditForTenant(t)}>
                           <RefreshCw className="h-3.5 w-3.5" />
                           Manage
                         </Button>

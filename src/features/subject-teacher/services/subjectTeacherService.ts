@@ -25,10 +25,7 @@ function extractList<T>(raw: unknown, keys: string[]): T[] {
   return [];
 }
 
-// TODO: wire backend endpoints for GET exams, PATCH doubts/:id, PATCH syllabus/:id, and AI question paper generator
-let mockCreatedExams: TeacherExamItem[] = [];
-const mockDoubtResolutions = new Map<string, { status: 'resolved'; teacherReply: string }>();
-const mockSyllabusStatus = new Map<string, SyllabusChapterItem['status']>();
+// TODO: wire backend endpoint when AI question paper generator is added to openapi.json
 let mockQuestionBank: GeneratedQuestionPaper[] = [];
 
 export const subjectTeacherService = {
@@ -37,22 +34,36 @@ export const subjectTeacherService = {
       method: 'POST',
       body: payload,
     });
-    const item: TeacherExamItem = {
+    return {
       id: res?.id ?? `exam-${Date.now()}`,
-      title: payload.title,
-      examType: payload.examType,
-      classId: payload.classId,
-      subjectId: payload.subjectId,
-      maxMarks: payload.maxMarks,
-      examDate: payload.examDate,
+      title: res?.title ?? payload.title,
+      examType: res?.examType ?? payload.examType,
+      classId: res?.classId ?? payload.classId,
+      subjectId: res?.subjectId ?? payload.subjectId,
+      maxMarks: Number(res?.maxMarks ?? payload.maxMarks),
+      examDate: res?.examDate ?? payload.examDate,
     };
-    mockCreatedExams = [item, ...mockCreatedExams];
-    return item;
   },
 
-  // TODO: wire backend endpoint (e.g. GET /api/v1/teachers/exams)
   async listCreatedExams(): Promise<TeacherExamItem[]> {
-    return Promise.resolve([...mockCreatedExams]);
+    const raw = await apiRequest<unknown>(API_ENDPOINTS.teachers.exams);
+    return extractList<TeacherExamItem>(raw, ['exams', 'items']);
+  },
+
+  async createHomework(payload: {
+    classId: string;
+    subjectId: string;
+    title: string;
+    description: string;
+    dueDate: string;
+  }): Promise<{ id: string; title: string; dueDate: string; description: string }> {
+    return apiRequest<{ id: string; title: string; dueDate: string; description: string }>(
+      API_ENDPOINTS.teachers.homework,
+      {
+        method: 'POST',
+        body: payload,
+      },
+    );
   },
 
   async saveBulkMarks(payload: BulkMarksInput): Promise<void> {
@@ -67,9 +78,18 @@ export const subjectTeacherService = {
       API_ENDPOINTS.teachers.examBucketing(examId),
     );
     const buckets = (raw.buckets ?? raw) as Record<string, unknown>;
+    const stats = (raw.stats && typeof raw.stats === 'object' ? raw.stats : {}) as Record<
+      string,
+      unknown
+    >;
     return {
       examId,
-      averageMarks: raw.averageMarks !== undefined ? Number(raw.averageMarks) : undefined,
+      averageMarks:
+        stats.averagePercentage !== undefined
+          ? Number(stats.averagePercentage)
+          : raw.averageMarks !== undefined
+            ? Number(raw.averageMarks)
+            : undefined,
       weak: Array.isArray(buckets.weak) ? (buckets.weak as ExamBucketingResponse['weak']) : [],
       average: Array.isArray(buckets.average)
         ? (buckets.average as ExamBucketingResponse['average'])
@@ -80,25 +100,46 @@ export const subjectTeacherService = {
 
   async listDoubts(): Promise<DoubtTicketItem[]> {
     const raw = await apiRequest<unknown>(API_ENDPOINTS.teachers.doubts);
-    const list = extractList<DoubtTicketItem>(raw, ['doubts', 'tickets', 'items']);
-    return list.map((d) => {
-      const ov = mockDoubtResolutions.get(d.id);
-      return ov ? { ...d, status: ov.status, teacherReply: ov.teacherReply } : d;
+    const list = extractList<Record<string, unknown>>(raw, ['doubts', 'tickets', 'items']);
+    return list.map((d) => ({
+      id: String(d.id ?? ''),
+      studentName: String(d.studentName ?? 'Student'),
+      subjectName: String(d.subjectName ?? 'Subject'),
+      chapter: typeof d.chapterTopic === 'string' ? d.chapterTopic : typeof d.chapter === 'string' ? d.chapter : undefined,
+      question: String(d.question ?? ''),
+      status: d.status === 'resolved' ? 'resolved' : 'pending',
+      teacherReply:
+        typeof d.answer === 'string'
+          ? d.answer
+          : typeof d.teacherReply === 'string'
+            ? d.teacherReply
+            : null,
+      createdAt: String(d.createdAt ?? new Date().toISOString()),
+    }));
+  },
+
+  async resolveDoubt(id: string, reply: string): Promise<void> {
+    await apiRequest<unknown>(API_ENDPOINTS.teachers.doubtResolve(id), {
+      method: 'PATCH',
+      body: { answer: reply },
     });
   },
 
-  // TODO: wire backend endpoint (e.g. PATCH /api/v1/teachers/doubts/:id)
-  async resolveDoubt(id: string, reply: string): Promise<void> {
-    mockDoubtResolutions.set(id, { status: 'resolved', teacherReply: reply });
-    return Promise.resolve();
-  },
-
-  async listSyllabus(): Promise<SyllabusChapterItem[]> {
-    const raw = await apiRequest<unknown>(API_ENDPOINTS.teachers.syllabus);
-    const list = extractList<SyllabusChapterItem>(raw, ['chapters', 'syllabus', 'items']);
+  async listSyllabus(classId: string, subjectId: string): Promise<SyllabusChapterItem[]> {
+    const raw = await apiRequest<unknown>(API_ENDPOINTS.teachers.syllabus, {
+      query: { classId, subjectId },
+    });
+    const list = extractList<Record<string, unknown>>(raw, ['topics', 'chapters', 'syllabus', 'items']);
     return list.map((item) => ({
-      ...item,
-      status: mockSyllabusStatus.get(item.id) ?? item.status ?? 'pending',
+      id: String(item.id ?? ''),
+      classId: String(item.classId ?? classId),
+      subjectId: String(item.subjectId ?? subjectId),
+      subjectName: typeof item.subjectName === 'string' ? item.subjectName : undefined,
+      chapterNumber: Number(item.chapterNumber ?? 1),
+      title: String(item.title ?? ''),
+      targetDate: typeof item.targetDate === 'string' ? item.targetDate : '',
+      status:
+        item.status === 'completed' || item.status === 'in_progress' ? item.status : 'pending',
     }));
   },
 
@@ -109,13 +150,14 @@ export const subjectTeacherService = {
     });
   },
 
-  // TODO: wire backend endpoint (e.g. PATCH /api/v1/teachers/syllabus/:id)
   async toggleSyllabusStatus(
     id: string,
     status: SyllabusChapterItem['status'],
   ): Promise<void> {
-    mockSyllabusStatus.set(id, status);
-    return Promise.resolve();
+    await apiRequest<unknown>(API_ENDPOINTS.teachers.syllabusDetail(id), {
+      method: 'PATCH',
+      body: { status },
+    });
   },
 
   // TODO: wire backend endpoint (e.g. POST /api/v1/teachers/question-papers/generate)

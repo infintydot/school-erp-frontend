@@ -3,7 +3,7 @@ import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { Star } from 'lucide-react';
 import { useToast } from '@/app/providers/ToastContext';
-import { useStudentsList } from '@/features/school-admin/hooks/useSchoolAdmin';
+import { useClasses, useStudentsList } from '@/features/school-admin/hooks/useSchoolAdmin';
 import { AlertBanner } from '@/shared/components/ui/AlertBanner';
 import { Badge } from '@/shared/components/ui/Badge';
 import { Button } from '@/shared/components/ui/Button';
@@ -17,8 +17,8 @@ import { behaviorRatingSchema, type BehaviorRatingInput } from '../schemas/class
 
 export function BehaviorPage() {
   const { toast } = useToast();
+  const classes = useClasses();
   const students = useStudentsList();
-  const history = useBehaviorHistory();
   const submitBehavior = useSubmitBehavior();
   const [formErr, setFormErr] = useState<string | null>(null);
 
@@ -28,13 +28,24 @@ export function BehaviorPage() {
   });
 
   const rating = form.watch('rating');
+  const watchedStudentId = form.watch('studentId');
+  const selectedStudent = (students.data ?? []).find((s) => s.id === watchedStudentId);
+  const history = useBehaviorHistory(
+    watchedStudentId || students.data?.[0]?.id || null,
+    selectedStudent?.fullName ?? students.data?.[0]?.fullName,
+  );
 
   const onSubmit = async (vals: BehaviorRatingInput) => {
     setFormErr(null);
-    const studentName =
-      students.data?.find((s) => s.id === vals.studentId)?.fullName ?? 'Student';
+    const student = students.data?.find((s) => s.id === vals.studentId);
+    const studentName = student?.fullName ?? 'Student';
+    const classId = student?.classId || classes.data?.[0]?.id || '';
+    if (!classId) {
+      setFormErr('Selected student is not assigned to a class yet.');
+      return;
+    }
     try {
-      await submitBehavior.mutateAsync({ payload: vals, studentName });
+      await submitBehavior.mutateAsync({ payload: vals, classId });
       toast({
         title: '5-Star Rating Saved',
         description: `${studentName} updated — visible immediately in Parent Portal.`,
@@ -71,10 +82,11 @@ export function BehaviorPage() {
               </FieldWrapper>
               <FieldWrapper label="Category" required>
                 <SelectInput {...form.register('category')}>
-                  <option value="discipline">Discipline &amp; Conduct</option>
+                  <option value="discipline">Discipline</option>
+                  <option value="conduct">Conduct</option>
                   <option value="sports">Sports &amp; Athletics</option>
                   <option value="extracurricular">Extracurricular / Arts</option>
-                  <option value="teamwork">Classroom Teamwork</option>
+                  <option value="participation">Class Participation</option>
                 </SelectInput>
               </FieldWrapper>
               <FieldWrapper label="Star Rating" required error={form.formState.errors.rating?.message}>
@@ -97,7 +109,7 @@ export function BehaviorPage() {
         </Card>
 
         <Card className="lg:col-span-7">
-          <CardHeader title="Recent Behavior Updates" description="Local session feed (TODO: wire GET /teachers/behavior)." />
+          <CardHeader title="Recent Behavior Updates" description="Persisted rating history for the selected student." />
           <CardContent className="divide-y divide-slate-100 p-0">
             {(history.data ?? []).length === 0 ? (
               <p className="p-6 text-center text-sm text-slate-500">No ratings submitted in this session.</p>

@@ -24,11 +24,19 @@ export function useStudentProgress() {
 export function useStudentDoubts() {
   return useQuery({ queryKey: studentKeys.doubts, queryFn: () => studentService.listDoubts() });
 }
-export function useStudentBadges() {
-  return useQuery({ queryKey: studentKeys.badges, queryFn: () => studentService.listBadges() });
+export function useStudentBadges(enabled = true) {
+  return useQuery({
+    queryKey: studentKeys.badges,
+    queryFn: () => studentService.listBadges(),
+    enabled,
+  });
 }
-export function useStudentLibrary() {
-  return useQuery({ queryKey: studentKeys.library, queryFn: () => studentService.getLibrary() });
+export function useStudentLibrary(enabled = true) {
+  return useQuery({
+    queryKey: studentKeys.library,
+    queryFn: () => studentService.getLibrary(),
+    enabled,
+  });
 }
 export function useStudentAiNotes() {
   return useQuery({ queryKey: studentKeys.aiNotes, queryFn: () => studentService.getAiNotes() });

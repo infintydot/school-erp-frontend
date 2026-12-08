@@ -20,6 +20,7 @@ import type {
 import type {
   AcademicYearItem,
   AnnouncementItem,
+  AssignTeacherMappingPayload,
   ClassSectionItem,
   DigitalReceiptDTO,
   ExpenseItem,
@@ -34,7 +35,7 @@ import type {
   StaffMemberItem,
   StudentDirectoryItem,
   SubjectItem,
-  TeacherMappingMock,
+  TeacherAssignmentItem,
   TransportRouteItem,
 } from '../types/schoolAdminTypes';
 
@@ -54,21 +55,6 @@ const mockReminderStatusByLedger = new Map<
   string,
   { ivrStatus: FeeDefaulterItem['ivrStatus']; whatsappStatus: FeeDefaulterItem['whatsappStatus'] }
 >();
-
-// TODO: wire backend endpoint when Leave Approve/Reject & Payroll History GET endpoints are added
-const mockLeaveOverrides = new Map<string, 'approved' | 'rejected'>();
-let mockPayrollHistory: PayrollRecord[] = [];
-
-// TODO: wire backend endpoint when Class/Subject teacher mapping & KYC/Document endpoints are added
-let mockTeacherMappings: TeacherMappingMock[] = [
-  {
-    id: 'map-1',
-    classLabel: '10-A',
-    subjectName: 'Class In-Charge',
-    teacherName: 'Meena Krishnan',
-    roleType: 'CLASS_TEACHER',
-  },
-];
 
 const mockStaffKycByEmail = new Map<
   string,
@@ -108,20 +94,33 @@ function maskPan(raw: string | undefined): string | undefined {
 export const schoolAdminService = {
   async getDashboard(): Promise<SchoolDashboardSummary> {
     const raw = await apiRequest<Record<string, unknown>>(API_ENDPOINTS.schoolAdmin.dashboard);
+    const studentsObj = (
+      raw.students && typeof raw.students === 'object' ? raw.students : {}
+    ) as Record<string, unknown>;
+    const staffObj = (
+      raw.staff && typeof raw.staff === 'object' ? raw.staff : {}
+    ) as Record<string, unknown>;
+    const classesObj = (
+      raw.classes && typeof raw.classes === 'object' ? raw.classes : {}
+    ) as Record<string, unknown>;
     const att = (raw.attendanceToday ?? raw.attendance ?? {}) as Record<string, unknown>;
     const fin = (raw.financeSummary ?? raw.finance ?? {}) as Record<string, unknown>;
     return {
-      totalStudents: Number(raw.totalStudents ?? 0),
-      totalStaff: Number(raw.totalStaff ?? 0),
-      totalClasses: Number(raw.totalClasses ?? 0),
+      totalStudents: Number(studentsObj.total ?? raw.totalStudents ?? 0),
+      totalStaff: Number(staffObj.total ?? raw.totalStaff ?? 0),
+      totalClasses: Number(classesObj.total ?? raw.totalClasses ?? 0),
       attendanceToday: {
         present: Number(att.present ?? 0),
         absent: Number(att.absent ?? 0),
         markedPercentage: Number(att.markedPercentage ?? 0),
       },
       financeSummary: {
-        totalCollectedMinor: Number(fin.totalCollectedMinor ?? raw.totalCollectedMinor ?? 0),
-        pendingDuesMinor: Number(fin.pendingDuesMinor ?? raw.pendingDuesMinor ?? 0),
+        totalCollectedMinor: Number(
+          fin.totalCollectedMinorUnits ?? fin.totalCollectedMinor ?? raw.totalCollectedMinor ?? 0,
+        ),
+        pendingDuesMinor: Number(
+          fin.pendingDuesMinorUnits ?? fin.pendingDuesMinor ?? raw.pendingDuesMinor ?? 0,
+        ),
       },
     };
   },
@@ -187,16 +186,7 @@ export const schoolAdminService = {
       secondaryRoles,
     };
     if (payload.password?.trim()) {
-      body.password = payload.password.trim();
-    }
-    if (payload.teachingSubject?.trim()) {
-      body.teachingSubject = payload.teachingSubject.trim();
-    }
-    if (payload.aadhaarNumber?.trim()) {
-      body.aadhaarNumber = payload.aadhaarNumber.replace(/\D/g, '');
-    }
-    if (payload.panNumber?.trim()) {
-      body.panNumber = payload.panNumber.trim().toUpperCase();
+      body.initialPassword = payload.password.trim();
     }
 
     const raw = await apiRequest<Record<string, unknown>>(API_ENDPOINTS.schoolAdmin.staff, {
@@ -206,7 +196,7 @@ export const schoolAdminService = {
     const staffObj = (
       raw.staff && typeof raw.staff === 'object' ? raw.staff : raw
     ) as StaffMemberItem;
-    const creds = (raw.credentials ?? raw) as Record<string, unknown>;
+    const creds = (raw.credential ?? raw.credentials ?? raw) as Record<string, unknown>;
     const tempPass =
       (typeof creds.temporaryPassword === 'string' && creds.temporaryPassword) ||
       (typeof creds.initialPassword === 'string' && creds.initialPassword) ||
@@ -264,21 +254,31 @@ export const schoolAdminService = {
     const studentObj = (
       raw.student && typeof raw.student === 'object' ? raw.student : raw
     ) as StudentDirectoryItem;
-    const creds = (raw.credentials ?? raw.logins ?? raw) as Record<string, unknown>;
-    const parentCred = (creds.parent ?? {}) as Record<string, unknown>;
-    const studentCred = (creds.student ?? {}) as Record<string, unknown>;
+
+    let studentCred: Record<string, unknown> = {};
+    let parentCred: Record<string, unknown> = {};
+    if (Array.isArray(raw.credentials)) {
+      for (const item of raw.credentials) {
+        if (item && typeof item === 'object') {
+          const rec = item as Record<string, unknown>;
+          if (rec.role === 'STUDENT') studentCred = rec;
+          if (rec.role === 'PARENT') parentCred = rec;
+        }
+      }
+    } else {
+      const creds = (raw.credentials ?? raw.logins ?? raw) as Record<string, unknown>;
+      parentCred = (creds.parent ?? {}) as Record<string, unknown>;
+      studentCred = (creds.student ?? {}) as Record<string, unknown>;
+    }
 
     const parentPasswordVal =
       (typeof parentCred.temporaryPassword === 'string' && parentCred.temporaryPassword) ||
       (typeof parentCred.password === 'string' && parentCred.password) ||
-      (typeof creds.parentPassword === 'string' && creds.parentPassword) ||
-      (typeof creds.temporaryPassword === 'string' && creds.temporaryPassword) ||
       (payload.parentPassword?.trim() ? payload.parentPassword.trim() : undefined);
 
     const studentPasswordVal =
       (typeof studentCred.temporaryPassword === 'string' && studentCred.temporaryPassword) ||
       (typeof studentCred.password === 'string' && studentCred.password) ||
-      (typeof creds.studentPassword === 'string' && creds.studentPassword) ||
       (payload.studentPassword?.trim() ? payload.studentPassword.trim() : undefined);
 
     const generatedCredentials =
@@ -311,22 +311,44 @@ export const schoolAdminService = {
 
   async listAnnouncements(): Promise<AnnouncementItem[]> {
     const raw = await apiRequest<unknown>(API_ENDPOINTS.schoolAdmin.announcements);
-    return extractList<AnnouncementItem>(raw, ['announcements', 'items']);
+    const rows = extractList<Record<string, unknown>>(raw, ['announcements', 'items']);
+    return rows.map((row) => ({
+      id: String(row.id ?? ''),
+      title: String(row.title ?? ''),
+      body: String(row.body ?? ''),
+      category: String(row.category ?? 'general'),
+      targetAudience: (row.targetAudience as AnnouncementItem['targetAudience']) ?? 'all',
+      createdAt: String(row.publishedAt ?? row.createdAt ?? new Date().toISOString()),
+    }));
   },
 
   async createAnnouncement(payload: CreateAnnouncementInput): Promise<AnnouncementItem> {
-    return apiRequest<AnnouncementItem>(API_ENDPOINTS.schoolAdmin.announcements, {
+    const row = await apiRequest<Record<string, unknown>>(API_ENDPOINTS.schoolAdmin.announcements, {
       method: 'POST',
       body: payload,
     });
+    return {
+      id: String(row.id ?? ''),
+      title: String(row.title ?? payload.title),
+      body: String(row.body ?? payload.body),
+      category: String(row.category ?? payload.category),
+      targetAudience: (row.targetAudience as AnnouncementItem['targetAudience']) ?? payload.targetAudience,
+      createdAt: String(row.publishedAt ?? row.createdAt ?? new Date().toISOString()),
+    };
   },
 
   async getFeesOverview(): Promise<FeeOverviewSummary> {
     const raw = await apiRequest<Record<string, unknown>>(API_ENDPOINTS.schoolAdmin.feesOverview);
     return {
-      totalCollectedMinor: Number(raw.totalCollectedMinor ?? raw.collectedMinorUnits ?? 0),
-      totalBilledMinor: Number(raw.totalBilledMinor ?? raw.billedMinorUnits ?? 0),
-      pendingDuesMinor: Number(raw.pendingDuesMinor ?? raw.pendingMinorUnits ?? 0),
+      totalCollectedMinor: Number(
+        raw.totalCollectedMinorUnits ?? raw.totalCollectedMinor ?? raw.collectedMinorUnits ?? 0,
+      ),
+      totalBilledMinor: Number(
+        raw.totalBilledMinorUnits ?? raw.totalBilledMinor ?? raw.billedMinorUnits ?? 0,
+      ),
+      pendingDuesMinor: Number(
+        raw.totalPendingMinorUnits ?? raw.pendingDuesMinor ?? raw.pendingMinorUnits ?? 0,
+      ),
       defaulterCount: Number(raw.defaulterCount ?? 0),
     };
   },
@@ -356,22 +378,69 @@ export const schoolAdminService = {
 
   async listFeeDefaulters(): Promise<FeeDefaulterItem[]> {
     const raw = await apiRequest<unknown>(API_ENDPOINTS.schoolAdmin.feeDefaulters);
-    const list = extractList<FeeDefaulterItem>(raw, ['defaulters', 'items']);
+    const list = extractList<Record<string, unknown>>(raw, ['defaulters', 'items']);
     return list.map((d) => {
-      const override = mockReminderStatusByLedger.get(d.ledgerId);
-      return override ? { ...d, ...override } : d;
+      const ledgerId = String(d.ledgerId ?? d.id ?? '');
+      const override = mockReminderStatusByLedger.get(ledgerId);
+      return {
+        ledgerId,
+        studentId: String(d.studentId ?? ''),
+        studentName: String(d.studentName ?? 'Student'),
+        admissionNumber: typeof d.admissionNumber === 'string' ? d.admissionNumber : undefined,
+        className: typeof d.className === 'string' ? d.className : undefined,
+        parentName: typeof d.parentName === 'string' ? d.parentName : undefined,
+        parentPhone: typeof d.parentPhone === 'string' ? d.parentPhone : undefined,
+        dueAmountMinorUnits: Number(
+          d.balanceMinorUnits ?? d.dueAmountMinorUnits ?? d.amountDueMinorUnits ?? 0,
+        ),
+        dueDate: String(d.dueDate ?? ''),
+        ...(override ?? {}),
+      };
     });
   },
 
   async recordOfflinePayment(payload: OfflinePaymentValues): Promise<DigitalReceiptDTO> {
-    return apiRequest<DigitalReceiptDTO>(API_ENDPOINTS.schoolAdmin.offlinePayment, {
+    const raw = await apiRequest<Record<string, unknown>>(API_ENDPOINTS.schoolAdmin.offlinePayment, {
       method: 'POST',
       body: payload,
     });
+    const receiptNumber = String(raw.receiptNumber ?? '');
+    if (receiptNumber) {
+      try {
+        return await schoolAdminService.getReceipt(receiptNumber);
+      } catch {
+        // Fallback to payment row if receipt lookup fails
+      }
+    }
+    return {
+      receiptNumber,
+      studentName: String(raw.studentName ?? 'Student'),
+      amountMinorUnits: Number(raw.amountPaidMinorUnits ?? raw.amountMinorUnits ?? payload.amountMinorUnits),
+      paymentMethod: String(raw.paymentMethod ?? payload.paymentMethod),
+      paidAt: String(raw.paidAt ?? new Date().toISOString()),
+      categoryName: typeof raw.feeTitle === 'string' ? raw.feeTitle : undefined,
+    };
   },
 
   async getReceipt(receiptNumber: string): Promise<DigitalReceiptDTO> {
-    return apiRequest<DigitalReceiptDTO>(API_ENDPOINTS.schoolAdmin.receipt(receiptNumber));
+    const raw = await apiRequest<Record<string, unknown>>(
+      API_ENDPOINTS.schoolAdmin.receipt(receiptNumber),
+    );
+    return {
+      receiptNumber: String(raw.receiptNumber ?? receiptNumber),
+      studentName: String(raw.studentName ?? 'Student'),
+      amountMinorUnits: Number(raw.amountPaidMinorUnits ?? raw.amountMinorUnits ?? 0),
+      paymentMethod: String(raw.paymentMethod ?? 'cash'),
+      paidAt: String(raw.paidAt ?? new Date().toISOString()),
+      categoryName:
+        typeof raw.feeTitle === 'string'
+          ? raw.feeTitle
+          : typeof raw.categoryName === 'string'
+            ? raw.categoryName
+            : typeof raw.category === 'string'
+              ? raw.category
+              : undefined,
+    };
   },
 
   // TODO: wire backend endpoint (e.g. POST /api/v1/fees/reminders/dispatch)
@@ -393,84 +462,202 @@ export const schoolAdminService = {
 
   async listLeaves(): Promise<HrLeaveItem[]> {
     const raw = await apiRequest<unknown>(API_ENDPOINTS.schoolAdmin.hrLeaves);
-    const list = extractList<HrLeaveItem>(raw, ['leaves', 'items']);
-    return list.map((item) => ({
-      ...item,
-      status: mockLeaveOverrides.get(item.id) ?? item.status,
-    }));
+    return extractList<HrLeaveItem>(raw, ['leaves', 'items']);
   },
 
   async applyLeave(payload: HrLeaveInput): Promise<HrLeaveItem> {
+    const startMs = Date.parse(payload.startDate);
+    const endMs = Date.parse(payload.endDate);
+    const daysCount =
+      Number.isFinite(startMs) && Number.isFinite(endMs) && endMs >= startMs
+        ? Math.min(60, Math.max(1, Math.round((endMs - startMs) / 86_400_000) + 1))
+        : 1;
+
     return apiRequest<HrLeaveItem>(API_ENDPOINTS.schoolAdmin.hrLeaves, {
       method: 'POST',
-      body: payload,
+      body: {
+        staffId: payload.staffId,
+        leaveType: payload.leaveType,
+        startDate: payload.startDate,
+        endDate: payload.endDate,
+        daysCount,
+        reason: payload.reason,
+      },
     });
   },
 
-  // TODO: wire backend endpoint (e.g. PATCH /api/v1/hr/leaves/:id)
   async updateLeaveStatus(leaveId: string, status: 'approved' | 'rejected'): Promise<void> {
-    mockLeaveOverrides.set(leaveId, status);
-    return Promise.resolve();
+    await apiRequest<unknown>(API_ENDPOINTS.schoolAdmin.hrLeaveReview(leaveId), {
+      method: 'PATCH',
+      body: { status },
+    });
   },
 
   async generatePayroll(payload: GeneratePayrollInput): Promise<PayrollRecord> {
-    const res = await apiRequest<PayrollRecord>(API_ENDPOINTS.schoolAdmin.generatePayroll, {
+    const raw = await apiRequest<Record<string, unknown>>(API_ENDPOINTS.schoolAdmin.generatePayroll, {
       method: 'POST',
       body: payload,
     });
-    mockPayrollHistory = [res, ...mockPayrollHistory];
-    return res;
+    return {
+      id: String(raw.id ?? ''),
+      staffId: String(raw.staffId ?? payload.staffId),
+      staffName: typeof raw.staffName === 'string' ? raw.staffName : undefined,
+      payMonth: String(raw.payMonth ?? payload.payMonth),
+      grossMinorUnits: Number(raw.grossMinorUnits ?? payload.grossMinorUnits),
+      lopDeductionMinor: Number(raw.lopDeductionMinorUnits ?? raw.lopDeductionMinor ?? 0),
+      pfDeductionMinor: Number(raw.pfDeductionMinorUnits ?? raw.pfDeductionMinor ?? 0),
+      netPayMinorUnits: Number(raw.netMinorUnits ?? raw.netPayMinorUnits ?? 0),
+      generatedAt: String(raw.createdAt ?? raw.generatedAt ?? new Date().toISOString()),
+    };
   },
 
-  // TODO: wire backend endpoint (e.g. GET /api/v1/hr/payroll)
   async listPayrollHistory(): Promise<PayrollRecord[]> {
-    return Promise.resolve([...mockPayrollHistory]);
+    const raw = await apiRequest<unknown>(API_ENDPOINTS.schoolAdmin.hrPayroll);
+    const rows = extractList<Record<string, unknown>>(raw, ['runs', 'payroll', 'items']);
+    return rows.map((row) => ({
+      id: String(row.id ?? ''),
+      staffId: String(row.staffId ?? ''),
+      staffName: typeof row.staffName === 'string' ? row.staffName : undefined,
+      payMonth: String(row.payMonth ?? ''),
+      grossMinorUnits: Number(row.grossMinorUnits ?? 0),
+      lopDeductionMinor: Number(row.lopDeductionMinorUnits ?? row.lopDeductionMinor ?? 0),
+      pfDeductionMinor: Number(row.pfDeductionMinorUnits ?? row.pfDeductionMinor ?? 0),
+      netPayMinorUnits: Number(row.netMinorUnits ?? row.netPayMinorUnits ?? 0),
+      generatedAt: String(row.createdAt ?? row.generatedAt ?? new Date().toISOString()),
+    }));
   },
 
   async listExpenses(): Promise<ExpenseItem[]> {
     const raw = await apiRequest<unknown>(API_ENDPOINTS.schoolAdmin.expenses);
-    return extractList<ExpenseItem>(raw, ['expenses', 'items']);
+    const rows = extractList<Record<string, unknown>>(raw, ['expenses', 'items']);
+    return rows.map((row) => ({
+      id: String(row.id ?? ''),
+      title: String(row.description ?? row.title ?? ''),
+      category: String(row.category ?? 'other'),
+      amountMinorUnits: Number(row.amountMinorUnits ?? 0),
+      incurredOn: String(row.expenseDate ?? row.incurredOn ?? ''),
+      notes: typeof row.vendorName === 'string' ? row.vendorName : undefined,
+    }));
   },
 
   async createExpense(payload: CreateExpenseInput): Promise<ExpenseItem> {
-    return apiRequest<ExpenseItem>(API_ENDPOINTS.schoolAdmin.expenses, {
+    const row = await apiRequest<Record<string, unknown>>(API_ENDPOINTS.schoolAdmin.expenses, {
       method: 'POST',
-      body: payload,
+      body: {
+        category: payload.category,
+        description: payload.title,
+        amountMinorUnits: payload.amountMinorUnits,
+        expenseDate: payload.incurredOn,
+        vendorName: payload.notes?.trim() || undefined,
+      },
     });
+    return {
+      id: String(row.id ?? ''),
+      title: String(row.description ?? payload.title),
+      category: String(row.category ?? payload.category),
+      amountMinorUnits: Number(row.amountMinorUnits ?? payload.amountMinorUnits),
+      incurredOn: String(row.expenseDate ?? payload.incurredOn),
+      notes: typeof row.vendorName === 'string' ? row.vendorName : payload.notes,
+    };
   },
 
   async listInventory(): Promise<InventoryItem[]> {
     const raw = await apiRequest<unknown>(API_ENDPOINTS.schoolAdmin.inventory);
-    return extractList<InventoryItem>(raw, ['inventory', 'items']);
+    const rows = extractList<Record<string, unknown>>(raw, ['inventory', 'items']);
+    return rows.map((row) => ({
+      id: String(row.id ?? ''),
+      sku: String(row.sku ?? ''),
+      name: String(row.name ?? ''),
+      category: String(row.category ?? ''),
+      quantity: Number(row.quantityInStock ?? row.quantity ?? 0),
+      reorderLevel: Number(row.reorderLevel ?? 0),
+      unitPriceMinorUnits: Number(row.unitCostMinorUnits ?? row.unitPriceMinorUnits ?? 0),
+    }));
   },
 
   async createInventoryItem(payload: CreateInventoryInput): Promise<InventoryItem> {
-    return apiRequest<InventoryItem>(API_ENDPOINTS.schoolAdmin.inventory, {
+    const row = await apiRequest<Record<string, unknown>>(API_ENDPOINTS.schoolAdmin.inventory, {
       method: 'POST',
-      body: payload,
+      body: {
+        sku: payload.sku,
+        name: payload.name,
+        category: payload.category,
+        quantityInStock: payload.quantity,
+        reorderLevel: payload.reorderLevel,
+        unitCostMinorUnits: payload.unitPriceMinorUnits,
+      },
     });
+    return {
+      id: String(row.id ?? ''),
+      sku: String(row.sku ?? payload.sku),
+      name: String(row.name ?? payload.name),
+      category: String(row.category ?? payload.category),
+      quantity: Number(row.quantityInStock ?? payload.quantity),
+      reorderLevel: Number(row.reorderLevel ?? payload.reorderLevel),
+      unitPriceMinorUnits: Number(row.unitCostMinorUnits ?? payload.unitPriceMinorUnits),
+    };
   },
 
   async listTransportRoutes(): Promise<TransportRouteItem[]> {
     const raw = await apiRequest<unknown>(API_ENDPOINTS.schoolAdmin.transportRoutes);
-    return extractList<TransportRouteItem>(raw, ['routes', 'items']);
+    const rows = extractList<Record<string, unknown>>(raw, ['routes', 'items']);
+    return rows.map((row) => {
+      const rawStops = Array.isArray(row.stops) ? row.stops : [];
+      const stops = rawStops
+        .map((s) => {
+          if (typeof s === 'string') return s;
+          if (s && typeof s === 'object' && 'name' in s) {
+            return String((s as { name: unknown }).name);
+          }
+          return '';
+        })
+        .filter(Boolean);
+
+      return {
+        id: String(row.id ?? ''),
+        routeCode: typeof row.routeCode === 'string' ? row.routeCode : undefined,
+        routeName: String(row.routeName ?? ''),
+        busNumber: String(row.vehicleNumber ?? row.busNumber ?? ''),
+        driverName: String(row.driverName ?? ''),
+        driverPhone: String(row.driverPhone ?? ''),
+        stops,
+      };
+    });
   },
 
   async createTransportRoute(payload: CreateRouteInput): Promise<TransportRouteItem> {
-    const stops = payload.stopsText
+    const stopNames = payload.stopsText
       .split(',')
       .map((s) => s.trim())
-      .filter(Boolean);
-    return apiRequest<TransportRouteItem>(API_ENDPOINTS.schoolAdmin.transportRoutes, {
+      .filter((s) => s.length >= 2);
+    const stops = stopNames.map((name, idx) => ({
+      name,
+      seq: idx + 1,
+      lat: 13.0067,
+      lng: 80.2573,
+      etaMinutes: (idx + 1) * 10,
+    }));
+
+    const row = await apiRequest<Record<string, unknown>>(API_ENDPOINTS.schoolAdmin.transportRoutes, {
       method: 'POST',
       body: {
+        routeCode: payload.routeCode.trim().toUpperCase(),
         routeName: payload.routeName,
-        busNumber: payload.busNumber,
+        vehicleNumber: payload.busNumber.trim().toUpperCase(),
         driverName: payload.driverName,
         driverPhone: payload.driverPhone,
         stops,
       },
     });
+    return {
+      id: String(row.id ?? ''),
+      routeCode: String(row.routeCode ?? payload.routeCode),
+      routeName: String(row.routeName ?? payload.routeName),
+      busNumber: String(row.vehicleNumber ?? payload.busNumber),
+      driverName: String(row.driverName ?? payload.driverName),
+      driverPhone: String(row.driverPhone ?? payload.driverPhone),
+      stops: stopNames,
+    };
   },
 
   async sendBusGps(payload: GpsPingInput): Promise<void> {
@@ -485,14 +672,27 @@ export const schoolAdminService = {
     });
   },
 
-  // TODO: wire backend endpoint (e.g. GET/POST /api/v1/academics/teacher-mappings)
-  async listTeacherMappings(): Promise<TeacherMappingMock[]> {
-    return Promise.resolve([...mockTeacherMappings]);
+  async listTeacherMappings(): Promise<TeacherAssignmentItem[]> {
+    const raw = await apiRequest<unknown>(API_ENDPOINTS.schoolAdmin.assignments);
+    return extractList<TeacherAssignmentItem>(raw, ['assignments', 'items']);
   },
 
-  async addTeacherMapping(item: Omit<TeacherMappingMock, 'id'>): Promise<TeacherMappingMock> {
-    const next: TeacherMappingMock = { id: `map-${Date.now()}`, ...item };
-    mockTeacherMappings = [next, ...mockTeacherMappings];
-    return Promise.resolve(next);
+  async addTeacherMapping(payload: AssignTeacherMappingPayload): Promise<void> {
+    if (payload.roleType === 'CLASS_TEACHER') {
+      await apiRequest<unknown>(API_ENDPOINTS.schoolAdmin.classTeacher(payload.classId), {
+        method: 'PATCH',
+        body: { classTeacherStaffId: payload.staffId },
+      });
+      return;
+    }
+    await apiRequest<unknown>(API_ENDPOINTS.schoolAdmin.assignments, {
+      method: 'POST',
+      body: {
+        academicYearId: payload.academicYearId,
+        classId: payload.classId,
+        subjectId: payload.subjectId,
+        staffId: payload.staffId,
+      },
+    });
   },
 };

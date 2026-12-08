@@ -22,7 +22,7 @@ export const parentBroadcastSchema = z.object({
 
 export const behaviorRatingSchema = z.object({
   studentId: z.string().min(1, 'Select a student'),
-  category: z.enum(['discipline', 'sports', 'extracurricular', 'teamwork']),
+  category: z.enum(['discipline', 'conduct', 'sports', 'extracurricular', 'participation']),
   rating: z.number().int().min(1, 'Select 1 to 5 stars').max(5),
   remarks: z.string().trim().min(3, 'Brief observation note is required'),
 });

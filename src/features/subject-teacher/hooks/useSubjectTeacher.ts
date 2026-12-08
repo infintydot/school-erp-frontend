@@ -12,7 +12,9 @@ export const subjectTeacherKeys = {
   exams: ['subject-teacher', 'exams'] as const,
   bucketing: (examId: string) => ['subject-teacher', 'bucketing', examId] as const,
   doubts: ['subject-teacher', 'doubts'] as const,
-  syllabus: ['subject-teacher', 'syllabus'] as const,
+  syllabus: (classId?: string, subjectId?: string) =>
+    ['subject-teacher', 'syllabus', classId ?? 'none', subjectId ?? 'none'] as const,
+  syllabusRoot: ['subject-teacher', 'syllabus'] as const,
   questionBank: ['subject-teacher', 'question-bank'] as const,
 };
 
@@ -32,8 +34,24 @@ export function useTeacherDoubts() {
   return useQuery({ queryKey: subjectTeacherKeys.doubts, queryFn: () => subjectTeacherService.listDoubts() });
 }
 
-export function useSyllabusList() {
-  return useQuery({ queryKey: subjectTeacherKeys.syllabus, queryFn: () => subjectTeacherService.listSyllabus() });
+export function useSyllabusList(classId: string | null, subjectId: string | null) {
+  return useQuery({
+    queryKey: subjectTeacherKeys.syllabus(classId ?? undefined, subjectId ?? undefined),
+    queryFn: () => subjectTeacherService.listSyllabus(classId!, subjectId!),
+    enabled: Boolean(classId && subjectId),
+  });
+}
+
+export function useAssignHomework() {
+  return useMutation({
+    mutationFn: (payload: {
+      classId: string;
+      subjectId: string;
+      title: string;
+      description: string;
+      dueDate: string;
+    }) => subjectTeacherService.createHomework(payload),
+  });
 }
 
 export function useQuestionBank() {
@@ -71,7 +89,7 @@ export function useAddSyllabusChapter() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (p: SyllabusChapterInput) => subjectTeacherService.addSyllabusChapter(p),
-    onSuccess: () => void qc.invalidateQueries({ queryKey: subjectTeacherKeys.syllabus }),
+    onSuccess: () => void qc.invalidateQueries({ queryKey: subjectTeacherKeys.syllabusRoot }),
   });
 }
 
@@ -80,7 +98,7 @@ export function useToggleSyllabusStatus() {
   return useMutation({
     mutationFn: ({ id, status }: { id: string; status: SyllabusChapterItem['status'] }) =>
       subjectTeacherService.toggleSyllabusStatus(id, status),
-    onSuccess: () => void qc.invalidateQueries({ queryKey: subjectTeacherKeys.syllabus }),
+    onSuccess: () => void qc.invalidateQueries({ queryKey: subjectTeacherKeys.syllabusRoot }),
   });
 }
 

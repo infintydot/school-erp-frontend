@@ -23,78 +23,118 @@ function extractList<T>(raw: unknown, keys: string[]): T[] {
   return [];
 }
 
-// TODO: wire backend GET endpoints for broadcast history, behavior history, and PATCH /api/v1/teachers/pta/:id
-let mockBroadcasts: ClassTeacherBroadcastLog[] = [];
-let mockBehaviors: ClassTeacherBehaviorLog[] = [];
-const mockPtaOverrides = new Map<string, Partial<PtaAppointmentItem>>();
-
 export const classTeacherService = {
   async markBulkAttendance(payload: BulkAttendanceInput): Promise<{ markedCount?: number }> {
-    return apiRequest<{ markedCount?: number }>(API_ENDPOINTS.teachers.attendanceBulk, {
+    const raw = await apiRequest<Record<string, unknown>>(API_ENDPOINTS.teachers.attendanceBulk, {
       method: 'POST',
       body: payload,
     });
+    return {
+      markedCount: Number(raw.totalMarked ?? raw.markedCount ?? payload.entries.length),
+    };
   },
 
   async sendBroadcast(payload: ParentBroadcastInput): Promise<void> {
     await apiRequest<unknown>(API_ENDPOINTS.teachers.broadcasts, {
       method: 'POST',
-      body: payload,
-    });
-    mockBroadcasts = [
-      {
-        id: `bcast-${Date.now()}`,
-        ...payload,
-        sentAt: new Date().toISOString(),
+      body: {
+        classId: payload.classId,
+        title: payload.title,
+        message: payload.message,
       },
-      ...mockBroadcasts,
-    ];
+    });
   },
 
-  // TODO: wire backend endpoint (e.g. GET /api/v1/teachers/broadcasts)
-  async listBroadcastHistory(): Promise<ClassTeacherBroadcastLog[]> {
-    return Promise.resolve([...mockBroadcasts]);
+  async listBroadcastHistory(classId: string): Promise<ClassTeacherBroadcastLog[]> {
+    const raw = await apiRequest<unknown>(API_ENDPOINTS.teachers.broadcasts, {
+      query: { classId },
+    });
+    const rows = extractList<Record<string, unknown>>(raw, ['broadcasts', 'items']);
+    return rows.map((row) => ({
+      id: String(row.id ?? ''),
+      classId: String(row.classId ?? classId),
+      category: typeof row.category === 'string' ? row.category : 'general',
+      title: String(row.title ?? ''),
+      message: String(row.message ?? ''),
+      sentAt: String(row.createdAt ?? row.sentAt ?? new Date().toISOString()),
+    }));
   },
 
-  async submitBehavior(
-    payload: BehaviorRatingInput,
-    studentName: string,
-  ): Promise<void> {
+  async submitBehavior(payload: BehaviorRatingInput, classId: string): Promise<void> {
     await apiRequest<unknown>(API_ENDPOINTS.teachers.behavior, {
       method: 'POST',
-      body: payload,
-    });
-    mockBehaviors = [
-      {
-        id: `beh-${Date.now()}`,
+      body: {
         studentId: payload.studentId,
-        studentName,
+        classId,
         category: payload.category,
         rating: payload.rating,
-        remarks: payload.remarks,
-        createdAt: new Date().toISOString(),
+        notes: payload.remarks,
+        ratedOn: new Date().toISOString().slice(0, 10),
       },
-      ...mockBehaviors,
-    ];
+    });
   },
 
-  // TODO: wire backend endpoint (e.g. GET /api/v1/teachers/behavior)
-  async listBehaviorHistory(): Promise<ClassTeacherBehaviorLog[]> {
-    return Promise.resolve([...mockBehaviors]);
+  async listBehaviorHistory(
+    studentId: string,
+    studentName = 'Student',
+  ): Promise<ClassTeacherBehaviorLog[]> {
+    const raw = await apiRequest<unknown>(API_ENDPOINTS.teachers.behavior, {
+      query: { studentId },
+    });
+    const rows = extractList<Record<string, unknown>>(raw, ['ratings', 'behaviors', 'items']);
+    return rows.map((row) => ({
+      id: String(row.id ?? ''),
+      studentId: String(row.studentId ?? studentId),
+      studentName: typeof row.studentName === 'string' ? row.studentName : studentName,
+      category: String(row.category ?? 'discipline'),
+      rating: Number(row.rating ?? 5),
+      remarks: String(row.notes ?? row.remarks ?? ''),
+      createdAt: String(row.createdAt ?? row.ratedOn ?? new Date().toISOString()),
+    }));
   },
 
   async listPtaRequests(): Promise<PtaAppointmentItem[]> {
     const raw = await apiRequest<unknown>(API_ENDPOINTS.teachers.pta);
-    const items = extractList<PtaAppointmentItem>(raw, ['appointments', 'pta', 'items']);
+    const items = extractList<Record<string, unknown>>(raw, ['appointments', 'pta', 'items']);
     return items.map((item) => {
-      const ov = mockPtaOverrides.get(item.id);
-      return ov ? { ...item, ...ov } : item;
+      const rawStatus = String(item.status ?? 'pending');
+      const status: PtaAppointmentItem['status'] =
+        rawStatus === 'approved' || rawStatus === 'rescheduled' || rawStatus === 'completed'
+          ? rawStatus
+          : 'pending';
+      return {
+        id: String(item.id ?? ''),
+        studentId: String(item.studentId ?? ''),
+        studentName: String(item.studentName ?? 'Student'),
+        parentName: String(item.parentName ?? 'Parent'),
+        requestedSlot: String(item.scheduledStart ?? item.requestedSlot ?? ''),
+        agenda: String(item.parentAgenda ?? item.agenda ?? ''),
+        status,
+        meetingNotes: typeof item.meetingNotes === 'string' ? item.meetingNotes : undefined,
+        rescheduledSlot:
+          rawStatus === 'rescheduled' && typeof item.scheduledStart === 'string'
+            ? item.scheduledStart
+            : undefined,
+      };
     });
   },
 
-  // TODO: wire backend endpoint (e.g. PATCH /api/v1/teachers/pta/:id)
   async resolvePtaRequest(id: string, payload: PtaResolutionInput): Promise<void> {
-    mockPtaOverrides.set(id, payload);
-    return Promise.resolve();
+    const body: Record<string, unknown> = {
+      status: payload.status,
+      meetingNotes: payload.meetingNotes ?? undefined,
+    };
+    if (payload.status === 'rescheduled' && payload.rescheduledSlot) {
+      const start = new Date(payload.rescheduledSlot);
+      if (!Number.isNaN(start.getTime())) {
+        const end = new Date(start.getTime() + 30 * 60 * 1000);
+        body.scheduledStart = start.toISOString();
+        body.scheduledEnd = end.toISOString();
+      }
+    }
+    await apiRequest<unknown>(API_ENDPOINTS.teachers.ptaDetail(id), {
+      method: 'PATCH',
+      body,
+    });
   },
 };

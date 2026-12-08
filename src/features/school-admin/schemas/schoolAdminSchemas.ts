@@ -145,11 +145,12 @@ export const assignFeeLedgerSchema = z.object({
 export const offlinePaymentSchema = z.object({
   ledgerId: z.string().min(1, 'Ledger ID is required'),
   amountMinorUnits: z.number().int().min(100, 'Amount must be positive'),
-  paymentMethod: z.enum(['cash', 'cheque', 'bank_transfer']),
+  paymentMethod: z.enum(['cash', 'cheque', 'upi', 'card', 'netbanking']),
 });
 
 export const hrLeaveSchema = z.object({
-  leaveType: z.enum(['casual', 'sick', 'earned', 'unpaid']),
+  staffId: z.string().min(1, 'Select a staff member'),
+  leaveType: z.enum(['casual', 'sick', 'earned', 'lop']),
   startDate: z.string().min(1, 'Start date required'),
   endDate: z.string().min(1, 'End date required'),
   reason: z.string().trim().min(3, 'Reason required'),
@@ -164,8 +165,8 @@ export const generatePayrollSchema = z.object({
 });
 
 export const createExpenseSchema = z.object({
-  title: z.string().trim().min(2, 'Expense title required'),
-  category: z.enum(['electricity', 'bus_fuel', 'repairs', 'stationery', 'other']),
+  title: z.string().trim().min(3, 'Expense description must be at least 3 characters'),
+  category: z.enum(['electricity', 'bus_fuel', 'maintenance', 'supplies', 'other']),
   amountMinorUnits: z.number().int().min(100, 'Amount required'),
   incurredOn: z.string().min(1, 'Date required'),
   notes: z.string().trim().optional(),
@@ -174,17 +175,18 @@ export const createExpenseSchema = z.object({
 export const createInventorySchema = z.object({
   sku: z.string().trim().min(2, 'SKU required'),
   name: z.string().trim().min(2, 'Item name required'),
-  category: z.enum(['uniform', 'book', 'library_asset', 'sports_asset']),
+  category: z.enum(['uniform', 'book', 'library_asset', 'sports_asset', 'lab_equipment']),
   quantity: z.number().int().min(0),
   reorderLevel: z.number().int().min(0),
   unitPriceMinorUnits: z.number().int().min(0),
 });
 
 export const createRouteSchema = z.object({
+  routeCode: z.string().trim().min(2, 'Route code required (e.g. BUS-01)'),
   routeName: z.string().trim().min(2, 'Route name required'),
-  busNumber: z.string().trim().min(2, 'Bus number required'),
+  busNumber: z.string().trim().min(4, 'Vehicle number must be at least 4 characters'),
   driverName: z.string().trim().min(2, 'Driver name required'),
-  driverPhone: z.string().trim().min(8, 'Driver phone required'),
+  driverPhone: z.string().trim().min(7, 'Driver phone required'),
   stopsText: z.string().trim().min(3, 'Enter comma-separated pickup stops'),
 });
 

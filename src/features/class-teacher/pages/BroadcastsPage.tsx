@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { MessageSquare, Send } from 'lucide-react';
@@ -18,7 +18,6 @@ import { parentBroadcastSchema, type ParentBroadcastInput } from '../schemas/cla
 export function BroadcastsPage() {
   const { toast } = useToast();
   const classes = useClasses();
-  const history = useBroadcastHistory();
   const sendBroadcast = useSendBroadcast();
   const [formErr, setFormErr] = useState<string | null>(null);
 
@@ -31,6 +30,16 @@ export function BroadcastsPage() {
       message: '',
     },
   });
+
+  const watchedClassId = form.watch('classId');
+  const activeClassId = watchedClassId || classes.data?.[0]?.id || null;
+  const history = useBroadcastHistory(activeClassId);
+
+  useEffect(() => {
+    if (!form.getValues('classId') && classes.data?.[0]?.id) {
+      form.setValue('classId', classes.data[0].id);
+    }
+  }, [classes.data, form]);
 
   const onSubmit = async (vals: ParentBroadcastInput) => {
     setFormErr(null);
@@ -93,8 +102,8 @@ export function BroadcastsPage() {
 
         <Card className="lg:col-span-7">
           <CardHeader
-            title="Sent Broadcasts (Session Log)"
-            description="Local log (TODO: wire GET /api/v1/teachers/broadcasts)."
+            title="Sent Broadcasts"
+            description="Persisted broadcast history for the selected class."
           />
           <CardContent className="divide-y divide-slate-100 p-0">
             {(history.data ?? []).length === 0 ? (

@@ -24,10 +24,25 @@ export interface SchoolTenantSummary {
   name: string;
   slug: string;
   status: TenantStatus;
+  planTier?: 'basic' | 'standard' | 'premium';
   schemaName?: string;
   createdAt?: string;
   subscription?: TenantSubscriptionSummary | null;
   features?: TenantFeatures;
+}
+
+export interface DueSubscriptionItem {
+  id: string;
+  tenantId: string;
+  planTier: 'basic' | 'standard' | 'premium';
+  billingCycle: 'monthly' | 'yearly';
+  status: string;
+  amountMinorUnits: number;
+  currency: string;
+  currentPeriodStart: string;
+  currentPeriodEnd: string;
+  autoSuspendAt?: string | null;
+  updatedAt?: string;
 }
 
 export interface OnboardSchoolResult {
@@ -42,10 +57,14 @@ export interface OnboardSchoolResult {
 export interface AuditLogEntry {
   id: string;
   action: string;
+  actorId?: string | null;
   actorEmail?: string;
-  actorRole?: string;
+  actorRole?: string | null;
+  tenantId?: string | null;
   tenantSlug?: string | null;
-  ipAddress?: string;
+  resource?: string;
+  statusCode?: number;
+  ipAddress?: string | null;
   severity?: 'info' | 'warning' | 'critical';
   createdAt: string;
 }

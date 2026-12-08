@@ -120,12 +120,8 @@ export function TenantsOnboardingPage() {
 
   const handleSaveFeatures = async () => {
     if (!featureTarget) return;
-    const merged = {
-      ...(featuresQuery.data ?? {}),
-      ...localFeatures,
-    };
     try {
-      await featuresMutation.mutateAsync({ tenantId: featureTarget.id, features: merged });
+      await featuresMutation.mutateAsync({ tenantId: featureTarget.id, features: activeFeatureMap });
       toast({
         title: 'Feature Toggles Updated',
         description: `Modules saved for ${featureTarget.name}.`,
@@ -234,7 +230,7 @@ export function TenantsOnboardingPage() {
                       </td>
                       <td className="px-5 py-3.5">
                         <span className="text-xs font-semibold text-slate-800 uppercase">
-                          {tenant.subscription?.planTier ?? 'standard'}
+                          {tenant.subscription?.planTier ?? tenant.planTier ?? 'basic'}
                         </span>
                         {tenant.subscription ? (
                           <p className="text-xs text-slate-500">

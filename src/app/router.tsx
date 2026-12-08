@@ -12,6 +12,7 @@ import { BehaviorPage } from '@/features/class-teacher/pages/BehaviorPage';
 import { BroadcastsPage } from '@/features/class-teacher/pages/BroadcastsPage';
 import { ClassRosterPage } from '@/features/class-teacher/pages/ClassRosterPage';
 import { PtaSchedulerPage } from '@/features/class-teacher/pages/PtaSchedulerPage';
+import { PublicJoinPage } from '@/features/onboarding/pages/PublicJoinPage';
 import { ParentActivityPage } from '@/features/parent/pages/ParentActivityPage';
 import { ParentBusPage } from '@/features/parent/pages/ParentBusPage';
 import { ParentFeesPage } from '@/features/parent/pages/ParentFeesPage';
@@ -57,6 +58,8 @@ export function AppRouter() {
     <BrowserRouter>
       <Routes>
         <Route path="/login" element={<LoginPage />} />
+        <Route path="/join" element={<PublicJoinPage />} />
+        <Route path="/join/:code" element={<PublicJoinPage />} />
         <Route path="/" element={<RootRedirect />} />
 
         <Route element={<ProtectedRoute />}>

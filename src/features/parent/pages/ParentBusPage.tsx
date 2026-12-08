@@ -48,20 +48,28 @@ export function ParentBusPage() {
             <CardContent className="space-y-4">
               <div className="flex h-60 flex-col items-center justify-center rounded-2xl border border-teal-200 bg-teal-50/50 p-6 text-center">
                 <MapPin className="h-8 w-8 text-teal-700" />
-                <p className="mt-2 font-mono text-sm font-bold text-slate-900">
-                  {bus.data.latitude.toFixed(5)}, {bus.data.longitude.toFixed(5)}
-                </p>
-                <p className="mt-1 text-xs text-slate-600">
-                  Speed: {bus.data.speedKmh ?? 0} km/h • Updated {formatDateTime(bus.data.updatedAt)}
-                </p>
-                <a
-                  href={`https://www.openstreetmap.org/?mlat=${bus.data.latitude}&mlon=${bus.data.longitude}#map=16/${bus.data.latitude}/${bus.data.longitude}`}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="mt-4 inline-flex items-center gap-1.5 rounded-xl bg-teal-700 px-4 py-2 text-xs font-semibold text-white hover:bg-teal-800"
-                >
-                  Open Live Map Pin
-                </a>
+                {bus.data.latitude !== null && bus.data.longitude !== null ? (
+                  <>
+                    <p className="mt-2 font-mono text-sm font-bold text-slate-900">
+                      {bus.data.latitude.toFixed(5)}, {bus.data.longitude.toFixed(5)}
+                    </p>
+                    <p className="mt-1 text-xs text-slate-600">
+                      Speed: {bus.data.speedKmh ?? 0} km/h • Updated {formatDateTime(bus.data.updatedAt)}
+                    </p>
+                    <a
+                      href={`https://www.openstreetmap.org/?mlat=${bus.data.latitude}&mlon=${bus.data.longitude}#map=16/${bus.data.latitude}/${bus.data.longitude}`}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="mt-4 inline-flex items-center gap-1.5 rounded-xl bg-teal-700 px-4 py-2 text-xs font-semibold text-white hover:bg-teal-800"
+                    >
+                      Open Live Map Pin
+                    </a>
+                  </>
+                ) : (
+                  <p className="mt-2 text-xs text-slate-600">
+                    Waiting for the first live GPS ping from this school bus.
+                  </p>
+                )}
               </div>
             </CardContent>
           </Card>

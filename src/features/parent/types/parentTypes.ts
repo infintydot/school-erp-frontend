@@ -73,8 +73,8 @@ export interface LiveBusDTO {
   driverPhone: string;
   etaMinutes?: number | null;
   nextStop?: string | null;
-  latitude: number;
-  longitude: number;
+  latitude: number | null;
+  longitude: number | null;
   speedKmh?: number;
   updatedAt?: string;
 }

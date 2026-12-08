@@ -8,22 +8,24 @@ import type {
 } from '../schemas/classTeacherSchemas';
 
 export const classTeacherKeys = {
-  broadcasts: ['class-teacher', 'broadcasts'] as const,
-  behaviors: ['class-teacher', 'behaviors'] as const,
+  broadcasts: (classId?: string) => ['class-teacher', 'broadcasts', classId ?? 'all'] as const,
+  behaviors: (studentId?: string) => ['class-teacher', 'behaviors', studentId ?? 'all'] as const,
   pta: ['class-teacher', 'pta'] as const,
 };
 
-export function useBroadcastHistory() {
+export function useBroadcastHistory(classId: string | null) {
   return useQuery({
-    queryKey: classTeacherKeys.broadcasts,
-    queryFn: () => classTeacherService.listBroadcastHistory(),
+    queryKey: classTeacherKeys.broadcasts(classId ?? undefined),
+    queryFn: () => classTeacherService.listBroadcastHistory(classId!),
+    enabled: Boolean(classId),
   });
 }
 
-export function useBehaviorHistory() {
+export function useBehaviorHistory(studentId: string | null, studentName?: string) {
   return useQuery({
-    queryKey: classTeacherKeys.behaviors,
-    queryFn: () => classTeacherService.listBehaviorHistory(),
+    queryKey: classTeacherKeys.behaviors(studentId ?? undefined),
+    queryFn: () => classTeacherService.listBehaviorHistory(studentId!, studentName),
+    enabled: Boolean(studentId),
   });
 }
 
@@ -44,16 +46,18 @@ export function useSendBroadcast() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (payload: ParentBroadcastInput) => classTeacherService.sendBroadcast(payload),
-    onSuccess: () => void qc.invalidateQueries({ queryKey: classTeacherKeys.broadcasts }),
+    onSuccess: (_data, vars) =>
+      void qc.invalidateQueries({ queryKey: classTeacherKeys.broadcasts(vars.classId) }),
   });
 }
 
 export function useSubmitBehavior() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: ({ payload, studentName }: { payload: BehaviorRatingInput; studentName: string }) =>
-      classTeacherService.submitBehavior(payload, studentName),
-    onSuccess: () => void qc.invalidateQueries({ queryKey: classTeacherKeys.behaviors }),
+    mutationFn: ({ payload, classId }: { payload: BehaviorRatingInput; classId: string }) =>
+      classTeacherService.submitBehavior(payload, classId),
+    onSuccess: (_data, vars) =>
+      void qc.invalidateQueries({ queryKey: classTeacherKeys.behaviors(vars.payload.studentId) }),
   });
 }
 

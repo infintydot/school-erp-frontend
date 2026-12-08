@@ -1,7 +1,7 @@
 import { useCallback, useMemo, useState, type ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { authService } from '@/features/auth/services/authService';
-import { getSafeErrorMessage } from '@/api/errors';
+import { ApiError, getSafeErrorMessage } from '@/api/errors';
 import { isSubdomainLocked, resolveInitialTenantSlug } from '@/shared/lib/tenant';
 import type { TenantFeatureKey } from '@/shared/types/auth';
 import { TenantContext } from './TenantContext';
@@ -41,6 +41,8 @@ export function TenantProvider({ children }: { children: ReactNode }) {
   );
 
   const error = tenantQuery.error ? getSafeErrorMessage(tenantQuery.error) : null;
+  const errorCode =
+    tenantQuery.error instanceof ApiError ? tenantQuery.error.code : null;
 
   const value = useMemo(
     () => ({
@@ -49,6 +51,7 @@ export function TenantProvider({ children }: { children: ReactNode }) {
       tenantInfo,
       isLoading: tenantQuery.isLoading,
       error,
+      errorCode,
       isSubdomainFixed,
       refetchTenant,
       hasFeature,
@@ -59,6 +62,7 @@ export function TenantProvider({ children }: { children: ReactNode }) {
       tenantInfo,
       tenantQuery.isLoading,
       error,
+      errorCode,
       isSubdomainFixed,
       refetchTenant,
       hasFeature,

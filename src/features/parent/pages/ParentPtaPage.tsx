@@ -97,7 +97,7 @@ export function ParentPtaPage() {
           <Card>
             <CardHeader
               title="Direct Class Teacher Notes"
-              description="Local adapter (TODO: wire GET /api/v1/parent/children/:studentId/notes)."
+              description="Structured classroom broadcasts from your child's Class Teacher."
               action={<MessageSquare className="h-4 w-4 text-teal-700" />}
             />
             <CardContent className="divide-y divide-slate-100 p-0">

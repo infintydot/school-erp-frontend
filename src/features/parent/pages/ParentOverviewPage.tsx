@@ -7,15 +7,18 @@ import { Card, CardContent, CardHeader } from '@/shared/components/ui/Card';
 import { EmptyState, PageHeader, SkeletonBlock, StatCard } from '@/shared/components/ui/DataDisplay';
 import { formatCurrencyMinor, formatDateShort } from '@/shared/lib/formatters';
 import { ChildSwitcher } from '../components/ChildSwitcher';
-import { useChildOverview } from '../hooks/useParent';
+import { useChildFees, useChildOverview } from '../hooks/useParent';
 import { useSelectedChild } from '../hooks/useSelectedChild';
 
 export function ParentOverviewPage() {
   const { childrenList, selectedChildId, setSelectedChildId, childrenQuery } = useSelectedChild();
   const overview = useChildOverview(selectedChildId);
+  const fees = useChildFees(selectedChildId);
 
   const att = overview.data?.todayAttendance ?? 'unmarked';
-  const pendingMinor = overview.data?.feeStatus.pendingMinorUnits ?? 0;
+  const pendingMinor =
+    fees.data?.remainingYearDueMinor ?? overview.data?.feeStatus.pendingMinorUnits ?? 0;
+  const nextDueDate = fees.data?.nextDueDate ?? overview.data?.feeStatus.nextDueDate ?? null;
 
   return (
     <div className="space-y-6">
@@ -88,8 +91,8 @@ export function ParentOverviewPage() {
               label="Pending Fee Balance"
               value={formatCurrencyMinor(pendingMinor)}
               subtext={
-                overview.data?.feeStatus.nextDueDate
-                  ? `Next due: ${formatDateShort(overview.data.feeStatus.nextDueDate)}`
+                nextDueDate
+                  ? `Next due: ${formatDateShort(nextDueDate)}`
                   : 'All dues clear'
               }
               icon={<Wallet className="h-5 w-5" />}

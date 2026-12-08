@@ -7,6 +7,7 @@ export interface TenantContextValue {
   tenantInfo: TenantInfo | null;
   isLoading: boolean;
   error: string | null;
+  errorCode: string | null;
   isSubdomainFixed: boolean;
   refetchTenant: () => Promise<void>;
   hasFeature: (feature: TenantFeatureKey) => boolean;

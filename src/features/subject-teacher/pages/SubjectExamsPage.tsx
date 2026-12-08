@@ -1,11 +1,16 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useNavigate } from 'react-router-dom';
 import { FileSpreadsheet, Plus, Send, ShieldCheck } from 'lucide-react';
 import { useToast } from '@/app/providers/ToastContext';
 import { getSafeErrorMessage } from '@/api/errors';
-import { useClasses, useStudentsList, useSubjects } from '@/features/school-admin/hooks/useSchoolAdmin';
+import {
+  useAcademicYears,
+  useClasses,
+  useStudentsList,
+  useSubjects,
+} from '@/features/school-admin/hooks/useSchoolAdmin';
 import { AlertBanner } from '@/shared/components/ui/AlertBanner';
 import { Badge } from '@/shared/components/ui/Badge';
 import { Button } from '@/shared/components/ui/Button';
@@ -14,21 +19,26 @@ import { PageHeader } from '@/shared/components/ui/DataDisplay';
 import { FieldWrapper, Input, SelectInput, Textarea } from '@/shared/components/ui/FormControls';
 import { formatDateShort } from '@/shared/lib/formatters';
 import { applyApiErrorsToForm } from '@/shared/lib/validation';
-import { useCreateExam, useCreatedExams } from '../hooks/useSubjectTeacher';
+import { useAssignHomework, useCreateExam, useCreatedExams } from '../hooks/useSubjectTeacher';
 import { createExamSchema, type CreateExamInput } from '../schemas/subjectTeacherSchemas';
 
 export function SubjectExamsPage() {
   const { toast } = useToast();
   const navigate = useNavigate();
+  const years = useAcademicYears();
   const classes = useClasses();
   const subjects = useSubjects();
   const students = useStudentsList();
   const exams = useCreatedExams();
   const createExam = useCreateExam();
+  const assignHomework = useAssignHomework();
   const [formErr, setFormErr] = useState<string | null>(null);
+  const [hwClassId, setHwClassId] = useState('');
+  const [hwSubjectId, setHwSubjectId] = useState('');
   const [hwTitle, setHwTitle] = useState('');
   const [hwDueDate, setHwDueDate] = useState(new Date().toISOString().slice(0, 10));
   const [hwDesc, setHwDesc] = useState('');
+  const [hwErr, setHwErr] = useState<string | null>(null);
   const [hwPostedList, setHwPostedList] = useState<
     { id: string; title: string; dueDate: string; desc: string }[]
   >([]);
@@ -36,6 +46,7 @@ export function SubjectExamsPage() {
   const form = useForm<CreateExamInput>({
     resolver: zodResolver(createExamSchema),
     defaultValues: {
+      academicYearId: '',
       classId: '',
       subjectId: '',
       title: '',
@@ -44,6 +55,13 @@ export function SubjectExamsPage() {
       examDate: new Date().toISOString().slice(0, 10),
     },
   });
+
+  useEffect(() => {
+    const current = years.data?.find((y) => y.isCurrent) ?? years.data?.[0];
+    if (current && !form.getValues('academicYearId')) {
+      form.setValue('academicYearId', current.id);
+    }
+  }, [years.data, form]);
 
   const onSubmit = async (vals: CreateExamInput) => {
     setFormErr(null);
@@ -81,6 +99,20 @@ export function SubjectExamsPage() {
           <CardContent>
             <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-3" noValidate>
               {formErr ? <AlertBanner variant="error" message={formErr} /> : null}
+              <FieldWrapper
+                label="Academic Year"
+                required
+                error={form.formState.errors.academicYearId?.message}
+              >
+                <SelectInput {...form.register('academicYearId')}>
+                  <option value="">Select academic year</option>
+                  {(years.data ?? []).map((y) => (
+                    <option key={y.id} value={y.id}>
+                      {y.name} {y.isCurrent ? '(Current)' : ''}
+                    </option>
+                  ))}
+                </SelectInput>
+              </FieldWrapper>
               <FieldWrapper label="Class & Section" required error={form.formState.errors.classId?.message}>
                 <SelectInput {...form.register('classId')}>
                   <option value="">Select class</option>
@@ -111,6 +143,7 @@ export function SubjectExamsPage() {
                     <option value="monthly">Monthly</option>
                     <option value="quarterly">Quarterly</option>
                     <option value="half_yearly">Half-Yearly</option>
+                    <option value="annual">Annual</option>
                   </SelectInput>
                 </FieldWrapper>
                 <FieldWrapper label="Max Marks" required error={form.formState.errors.maxMarks?.message}>
@@ -175,23 +208,46 @@ export function SubjectExamsPage() {
         </Card>
       </div>
 
-      {/* Assign Homework (TODO: wire backend endpoint POST /api/v1/teachers/homework) */}
+      {/* Assign Homework */}
       <Card>
         <CardHeader
           title="Assign Subject Homework"
-          description="Publish daily homework to the Student Portal feed (local adapter — TODO: wire POST /api/v1/teachers/homework)."
+          description="Publish daily homework directly to the Student Portal feed."
         />
         <CardContent className="grid gap-4 lg:grid-cols-12">
           <div className="space-y-3 lg:col-span-5">
+            {hwErr ? <AlertBanner variant="error" message={hwErr} /> : null}
             <div className="grid grid-cols-2 gap-3">
-              <FieldWrapper label="Homework Title">
+              <FieldWrapper label="Class" required>
+                <SelectInput value={hwClassId} onChange={(e) => setHwClassId(e.target.value)}>
+                  <option value="">Select class</option>
+                  {(classes.data ?? []).map((c) => (
+                    <option key={c.id} value={c.id}>
+                      Grade {c.gradeName}-{c.section}
+                    </option>
+                  ))}
+                </SelectInput>
+              </FieldWrapper>
+              <FieldWrapper label="Subject" required>
+                <SelectInput value={hwSubjectId} onChange={(e) => setHwSubjectId(e.target.value)}>
+                  <option value="">Select subject</option>
+                  {(subjects.data ?? []).map((s) => (
+                    <option key={s.id} value={s.id}>
+                      {s.name}
+                    </option>
+                  ))}
+                </SelectInput>
+              </FieldWrapper>
+            </div>
+            <div className="grid grid-cols-2 gap-3">
+              <FieldWrapper label="Homework Title" required>
                 <Input
                   value={hwTitle}
                   onChange={(e) => setHwTitle(e.target.value)}
                   placeholder="Exercise 4.2 Q1–Q10"
                 />
               </FieldWrapper>
-              <FieldWrapper label="Due Date">
+              <FieldWrapper label="Due Date" required>
                 <Input
                   type="date"
                   value={hwDueDate}
@@ -199,7 +255,7 @@ export function SubjectExamsPage() {
                 />
               </FieldWrapper>
             </div>
-            <FieldWrapper label="Instructions">
+            <FieldWrapper label="Instructions" required>
               <Textarea
                 value={hwDesc}
                 onChange={(e) => setHwDesc(e.target.value)}
@@ -208,19 +264,46 @@ export function SubjectExamsPage() {
             </FieldWrapper>
             <Button
               type="button"
-              onClick={() => {
-                if (!hwTitle.trim()) return;
-                setHwPostedList((prev) => [
-                  { id: `hw-${Date.now()}`, title: hwTitle.trim(), dueDate: hwDueDate, desc: hwDesc.trim() },
-                  ...prev,
-                ]);
-                toast({
-                  title: 'Homework Assigned',
-                  description: `${hwTitle.trim()} queued for students.`,
-                  variant: 'success',
-                });
-                setHwTitle('');
-                setHwDesc('');
+              isLoading={assignHomework.isPending}
+              onClick={async () => {
+                setHwErr(null);
+                const effectiveClass = hwClassId || classes.data?.[0]?.id || '';
+                const effectiveSubject = hwSubjectId || subjects.data?.[0]?.id || '';
+                if (!effectiveClass || !effectiveSubject) {
+                  setHwErr('Select both class and subject.');
+                  return;
+                }
+                if (hwTitle.trim().length < 3 || hwDesc.trim().length < 5) {
+                  setHwErr('Enter a title (min 3 chars) and instructions (min 5 chars).');
+                  return;
+                }
+                try {
+                  const created = await assignHomework.mutateAsync({
+                    classId: effectiveClass,
+                    subjectId: effectiveSubject,
+                    title: hwTitle.trim(),
+                    description: hwDesc.trim(),
+                    dueDate: hwDueDate,
+                  });
+                  setHwPostedList((prev) => [
+                    {
+                      id: created.id,
+                      title: created.title,
+                      dueDate: created.dueDate,
+                      desc: created.description,
+                    },
+                    ...prev,
+                  ]);
+                  toast({
+                    title: 'Homework Assigned',
+                    description: `${hwTitle.trim()} published to Student Portal.`,
+                    variant: 'success',
+                  });
+                  setHwTitle('');
+                  setHwDesc('');
+                } catch (err) {
+                  setHwErr(getSafeErrorMessage(err));
+                }
               }}
             >
               <Send className="h-3.5 w-3.5" /> Assign Homework

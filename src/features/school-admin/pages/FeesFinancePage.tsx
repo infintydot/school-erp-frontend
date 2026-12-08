@@ -388,7 +388,9 @@ export function FeesFinancePage() {
                   <SelectInput {...payForm.register('paymentMethod')}>
                     <option value="cash">Cash</option>
                     <option value="cheque">Cheque</option>
-                    <option value="bank_transfer">Bank Transfer</option>
+                    <option value="upi">UPI</option>
+                    <option value="card">Card</option>
+                    <option value="netbanking">NetBanking / Bank Transfer</option>
                   </SelectInput>
                 </FieldWrapper>
                 <Button type="submit" className="w-full" isLoading={recordPayment.isPending}>

@@ -1,9 +1,12 @@
 import { useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
-import { Check, Copy, FileCheck2, GraduationCap, Plus, Search, Upload, Users } from 'lucide-react';
+import { Check, Copy, FileCheck2, GraduationCap, Link2, Plus, Search, Upload, Users } from 'lucide-react';
 import { useToast } from '@/app/providers/ToastContext';
 import { getSafeErrorMessage } from '@/api/errors';
+import { CsvBulkImportModal } from '@/features/onboarding/components/CsvBulkImportModal';
+import { OnboardingHubPanel } from '@/features/onboarding/components/OnboardingHubPanel';
+import { useOnboardingRequests } from '@/features/onboarding/hooks/useOnboarding';
 import { AlertBanner } from '@/shared/components/ui/AlertBanner';
 import { Badge } from '@/shared/components/ui/Badge';
 import { Button } from '@/shared/components/ui/Button';
@@ -20,6 +23,7 @@ import { TabsContent, TabsList, TabsRoot, TabsTrigger } from '@/shared/component
 import { applyApiErrorsToForm } from '@/shared/lib/validation';
 import { getRoleLabel } from '@/shared/types/auth';
 import {
+  useAcademicYears,
   useAddTeacherMapping,
   useAdmitStudent,
   useClasses,
@@ -46,11 +50,13 @@ const STUDENT_DOC_OPTIONS = [
 
 export function DirectoryPage() {
   const { toast } = useToast();
+  const years = useAcademicYears();
   const students = useStudentsList();
   const staff = useStaffList();
   const classes = useClasses();
   const subjects = useSubjects();
   const mappings = useTeacherMappings();
+  const pendingRequests = useOnboardingRequests({ status: 'pending' });
 
   const admitMutation = useAdmitStudent();
   const staffMutation = useCreateStaff();
@@ -58,6 +64,7 @@ export function DirectoryPage() {
 
   const [studentModal, setStudentModal] = useState(false);
   const [staffModal, setStaffModal] = useState(false);
+  const [csvModalOpen, setCsvModalOpen] = useState(false);
   const [studentError, setStudentError] = useState<string | null>(null);
   const [staffError, setStaffError] = useState<string | null>(null);
   const [studentSearch, setStudentSearch] = useState('');
@@ -74,10 +81,11 @@ export function DirectoryPage() {
     note?: string;
   } | null>(null);
 
-  const [mapClass, setMapClass] = useState('10-A');
-  const [mapSubject, setMapSubject] = useState('Mathematics');
-  const [mapTeacher, setMapTeacher] = useState('');
+  const [mapClassId, setMapClassId] = useState('');
+  const [mapSubjectId, setMapSubjectId] = useState('');
+  const [mapStaffId, setMapStaffId] = useState('');
   const [mapRoleType, setMapRoleType] = useState<'CLASS_TEACHER' | 'SUBJECT_TEACHER'>('SUBJECT_TEACHER');
+  const [mapErr, setMapErr] = useState<string | null>(null);
 
   const studentForm = useForm<AdmitStudentInput>({
     resolver: zodResolver(admitStudentSchema),
@@ -128,6 +136,10 @@ export function DirectoryPage() {
   const classLabelById = new Map(
     (classes.data ?? []).map((c) => [c.id, `Grade ${c.gradeName}-${c.section}`]),
   );
+  const subjectNameById = new Map((subjects.data ?? []).map((s) => [s.id, s.name]));
+  const staffNameById = new Map((staff.data ?? []).map((s) => [s.id, s.fullName]));
+  const activeAcademicYearId =
+    years.data?.find((y) => y.isCurrent)?.id ?? years.data?.[0]?.id ?? '';
 
   const filteredStudents = (students.data ?? []).filter((s) => {
     if (studentClassFilter && s.classId !== studentClassFilter) return false;
@@ -240,7 +252,10 @@ export function DirectoryPage() {
         title="Student & Staff Master"
         subtitle="Manage zero-leak student profiles, staff Better Auth provisioning, KYC (Aadhaar/PAN), documents, and subject mappings."
         actions={
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2">
+            <Button variant="secondary" onClick={() => setCsvModalOpen(true)}>
+              <Upload className="h-4 w-4" /> Import CSV
+            </Button>
             <Button variant="outline" onClick={() => setStaffModal(true)}>
               <Plus className="h-4 w-4" /> Add Staff
             </Button>
@@ -267,6 +282,9 @@ export function DirectoryPage() {
             <Users className="h-3.5 w-3.5" /> Staff ({staff.data?.length ?? 0})
           </TabsTrigger>
           <TabsTrigger value="mapping">Teacher Mapping</TabsTrigger>
+          <TabsTrigger value="onboarding">
+            <Link2 className="h-3.5 w-3.5" /> Invites &amp; Approvals ({pendingRequests.data?.length ?? 0})
+          </TabsTrigger>
         </TabsList>
 
         <TabsContent value="students">
@@ -425,34 +443,82 @@ export function DirectoryPage() {
           <Card>
             <CardHeader
               title="Class & Subject Teacher Mapping"
-              description="Local mapping workspace (TODO: wire backend teacher-mapping endpoint)."
+              description="Assign Class Teachers and Subject Teachers directly in the school database."
             />
             <CardContent className="space-y-4">
+              {mapErr ? <AlertBanner variant="error" message={mapErr} /> : null}
               <div className="grid gap-3 sm:grid-cols-4">
-                <Input value={mapClass} onChange={(e) => setMapClass(e.target.value)} placeholder="Class (e.g. 10-A)" />
-                <Input value={mapSubject} onChange={(e) => setMapSubject(e.target.value)} placeholder="Subject" />
-                <Input value={mapTeacher} onChange={(e) => setMapTeacher(e.target.value)} placeholder="Teacher Name" />
-                <div className="flex gap-2">
+                <SelectInput
+                  value={mapRoleType}
+                  onChange={(e) =>
+                    setMapRoleType(e.target.value as 'CLASS_TEACHER' | 'SUBJECT_TEACHER')
+                  }
+                >
+                  <option value="SUBJECT_TEACHER">Subject Teacher</option>
+                  <option value="CLASS_TEACHER">Class Teacher (In-Charge)</option>
+                </SelectInput>
+                <SelectInput value={mapClassId} onChange={(e) => setMapClassId(e.target.value)}>
+                  <option value="">Select Class</option>
+                  {(classes.data ?? []).map((c) => (
+                    <option key={c.id} value={c.id}>
+                      Grade {c.gradeName}-{c.section}
+                    </option>
+                  ))}
+                </SelectInput>
+                {mapRoleType === 'SUBJECT_TEACHER' ? (
                   <SelectInput
-                    value={mapRoleType}
-                    onChange={(e) =>
-                      setMapRoleType(e.target.value as 'CLASS_TEACHER' | 'SUBJECT_TEACHER')
-                    }
+                    value={mapSubjectId}
+                    onChange={(e) => setMapSubjectId(e.target.value)}
                   >
-                    <option value="CLASS_TEACHER">Class Teacher</option>
-                    <option value="SUBJECT_TEACHER">Subject Teacher</option>
+                    <option value="">Select Subject</option>
+                    {(subjects.data ?? []).map((s) => (
+                      <option key={s.id} value={s.id}>
+                        {s.name} ({s.code})
+                      </option>
+                    ))}
+                  </SelectInput>
+                ) : (
+                  <Input value="Class In-Charge" disabled />
+                )}
+                <div className="flex gap-2">
+                  <SelectInput value={mapStaffId} onChange={(e) => setMapStaffId(e.target.value)}>
+                    <option value="">Select Teacher</option>
+                    {(staff.data ?? []).map((st) => (
+                      <option key={st.id} value={st.id}>
+                        {st.fullName}
+                      </option>
+                    ))}
                   </SelectInput>
                   <Button
                     type="button"
-                    onClick={() => {
-                      if (!mapTeacher.trim()) return;
-                      void mappingMutation.mutateAsync({
-                        classLabel: mapClass,
-                        subjectName: mapSubject,
-                        teacherName: mapTeacher,
-                        roleType: mapRoleType,
-                      });
-                      setMapTeacher('');
+                    isLoading={mappingMutation.isPending}
+                    onClick={async () => {
+                      setMapErr(null);
+                      if (!mapClassId || !mapStaffId) {
+                        setMapErr('Please select both a class and a teacher.');
+                        return;
+                      }
+                      if (mapRoleType === 'SUBJECT_TEACHER' && (!mapSubjectId || !activeAcademicYearId)) {
+                        setMapErr('Please select a subject and ensure an academic year exists.');
+                        return;
+                      }
+                      try {
+                        await mappingMutation.mutateAsync({
+                          academicYearId: activeAcademicYearId,
+                          classId: mapClassId,
+                          subjectId: mapRoleType === 'SUBJECT_TEACHER' ? mapSubjectId : undefined,
+                          staffId: mapStaffId,
+                          roleType: mapRoleType,
+                        });
+                        toast({
+                          title: 'Teacher Assigned',
+                          description: 'Mapping saved to school records.',
+                          variant: 'success',
+                        });
+                        setMapStaffId('');
+                      } catch (err) {
+                        setMapErr(getSafeErrorMessage(err));
+                      }
                     }}
                   >
                     Assign
@@ -460,17 +526,45 @@ export function DirectoryPage() {
                 </div>
               </div>
               <div className="divide-y divide-slate-100 rounded-xl border border-slate-100">
+                {(classes.data ?? [])
+                  .filter((c) => Boolean(c.classTeacherStaffId))
+                  .map((c) => (
+                    <div
+                      key={`ct-${c.id}`}
+                      className="flex items-center justify-between px-4 py-2.5 text-sm"
+                    >
+                      <span>
+                        <strong>Grade {c.gradeName}-{c.section}</strong> • Class In-Charge →{' '}
+                        {(c.classTeacherStaffId && staffNameById.get(c.classTeacherStaffId)) ||
+                          c.classTeacherName ||
+                          'Assigned Staff'}
+                      </span>
+                      <Badge tone="emerald">Class Teacher</Badge>
+                    </div>
+                  ))}
                 {(mappings.data ?? []).map((m) => (
                   <div key={m.id} className="flex items-center justify-between px-4 py-2.5 text-sm">
                     <span>
-                      <strong>{m.classLabel}</strong> • {m.subjectName} → {m.teacherName}
+                      <strong>{classLabelById.get(m.classId) ?? m.classId.slice(0, 8)}</strong> •{' '}
+                      {subjectNameById.get(m.subjectId) ?? m.subjectId.slice(0, 8)} →{' '}
+                      {staffNameById.get(m.staffId) ?? m.staffId.slice(0, 8)}
                     </span>
-                    <Badge tone="teal">{getRoleLabel(m.roleType)}</Badge>
+                    <Badge tone="teal">Subject Teacher</Badge>
                   </div>
                 ))}
+                {(mappings.data ?? []).length === 0 &&
+                (classes.data ?? []).every((c) => !c.classTeacherStaffId) ? (
+                  <p className="p-4 text-center text-xs text-slate-500">
+                    No teacher assignments yet. Assign a Class Teacher or Subject Teacher above.
+                  </p>
+                ) : null}
               </div>
             </CardContent>
           </Card>
+        </TabsContent>
+
+        <TabsContent value="onboarding">
+          <OnboardingHubPanel mode="admin" />
         </TabsContent>
       </TabsRoot>
 
@@ -767,6 +861,8 @@ export function DirectoryPage() {
           </Button>
         </div>
       </Modal>
+
+      <CsvBulkImportModal open={csvModalOpen} onOpenChange={setCsvModalOpen} />
     </div>
   );
 }

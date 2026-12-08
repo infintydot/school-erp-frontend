@@ -90,6 +90,19 @@ export function parseErrorBody(body: unknown, status: number): ApiError {
         }
       }
 
+      if (errObj.details && typeof errObj.details === 'object') {
+        const detailsObj = errObj.details as Record<string, unknown>;
+        if (detailsObj.fields && typeof detailsObj.fields === 'object') {
+          for (const [key, val] of Object.entries(detailsObj.fields as Record<string, unknown>)) {
+            if (typeof val === 'string') {
+              fieldErrors[key] = sanitizeErrorMessage(val, status);
+            } else if (Array.isArray(val) && typeof val[0] === 'string') {
+              fieldErrors[key] = sanitizeErrorMessage(val[0], status);
+            }
+          }
+        }
+      }
+
       if (Array.isArray(errObj.issues)) {
         for (const issue of errObj.issues) {
           if (issue && typeof issue === 'object') {

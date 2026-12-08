@@ -1,10 +1,10 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { BookOpen, CheckCircle2, Plus } from 'lucide-react';
 import { useToast } from '@/app/providers/ToastContext';
 import { getSafeErrorMessage } from '@/api/errors';
-import { useClasses, useSubjects } from '@/features/school-admin/hooks/useSchoolAdmin';
+import { useAcademicYears, useClasses, useSubjects } from '@/features/school-admin/hooks/useSchoolAdmin';
 import { AlertBanner } from '@/shared/components/ui/AlertBanner';
 import { Badge } from '@/shared/components/ui/Badge';
 import { Button } from '@/shared/components/ui/Button';
@@ -22,9 +22,9 @@ import { syllabusChapterSchema, type SyllabusChapterInput } from '../schemas/sub
 
 export function SyllabusTrackerPage() {
   const { toast } = useToast();
+  const years = useAcademicYears();
   const classes = useClasses();
   const subjects = useSubjects();
-  const syllabus = useSyllabusList();
   const addChapter = useAddSyllabusChapter();
   const toggleStatus = useToggleSyllabusStatus();
   const [formErr, setFormErr] = useState<string | null>(null);
@@ -32,6 +32,7 @@ export function SyllabusTrackerPage() {
   const form = useForm<SyllabusChapterInput>({
     resolver: zodResolver(syllabusChapterSchema),
     defaultValues: {
+      academicYearId: '',
       classId: '',
       subjectId: '',
       chapterNumber: 1,
@@ -39,6 +40,23 @@ export function SyllabusTrackerPage() {
       targetDate: new Date().toISOString().slice(0, 10),
     },
   });
+
+  useEffect(() => {
+    const current = years.data?.find((y) => y.isCurrent) ?? years.data?.[0];
+    if (current && !form.getValues('academicYearId')) {
+      form.setValue('academicYearId', current.id);
+    }
+    if (classes.data?.[0]?.id && !form.getValues('classId')) {
+      form.setValue('classId', classes.data[0].id);
+    }
+    if (subjects.data?.[0]?.id && !form.getValues('subjectId')) {
+      form.setValue('subjectId', subjects.data[0].id);
+    }
+  }, [years.data, classes.data, subjects.data, form]);
+
+  const activeClassId = form.watch('classId') || classes.data?.[0]?.id || null;
+  const activeSubjectId = form.watch('subjectId') || subjects.data?.[0]?.id || null;
+  const syllabus = useSyllabusList(activeClassId, activeSubjectId);
 
   const chapters = syllabus.data ?? [];
   const completedCount = chapters.filter((c) => c.status === 'completed').length;
@@ -75,6 +93,20 @@ export function SyllabusTrackerPage() {
           <CardContent>
             <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-3" noValidate>
               {formErr ? <AlertBanner variant="error" message={formErr} /> : null}
+              <FieldWrapper
+                label="Academic Year"
+                required
+                error={form.formState.errors.academicYearId?.message}
+              >
+                <SelectInput {...form.register('academicYearId')}>
+                  <option value="">Select academic year</option>
+                  {(years.data ?? []).map((y) => (
+                    <option key={y.id} value={y.id}>
+                      {y.name} {y.isCurrent ? '(Current)' : ''}
+                    </option>
+                  ))}
+                </SelectInput>
+              </FieldWrapper>
               <FieldWrapper label="Class" required error={form.formState.errors.classId?.message}>
                 <SelectInput {...form.register('classId')}>
                   <option value="">Select class</option>
@@ -118,7 +150,7 @@ export function SyllabusTrackerPage() {
         <Card className="lg:col-span-7">
           <CardHeader
             title={`Teaching Pace (${completedCount}/${chapters.length})`}
-            description="Click status to toggle completion (TODO: wire PATCH /api/v1/teachers/syllabus/:id)."
+            description="Click status to update topic completion directly in the school database."
           />
           <CardContent className="space-y-4">
             <div className="h-2.5 w-full overflow-hidden rounded-full bg-slate-100">

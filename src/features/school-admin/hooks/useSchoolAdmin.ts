@@ -17,7 +17,7 @@ import type {
   HrLeaveInput,
   OfflinePaymentValues,
 } from '../schemas/schoolAdminSchemas';
-import type { StaffDocumentRef, TeacherMappingMock } from '../types/schoolAdminTypes';
+import type { AssignTeacherMappingPayload, StaffDocumentRef } from '../types/schoolAdminTypes';
 
 export const schoolAdminKeys = {
   dashboard: ['school-admin', 'dashboard'] as const,
@@ -243,7 +243,10 @@ export function useSendBusGps() {
 export function useAddTeacherMapping() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (p: Omit<TeacherMappingMock, 'id'>) => schoolAdminService.addTeacherMapping(p),
-    onSuccess: () => void qc.invalidateQueries({ queryKey: schoolAdminKeys.mappings }),
+    mutationFn: (p: AssignTeacherMappingPayload) => schoolAdminService.addTeacherMapping(p),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: schoolAdminKeys.mappings });
+      void qc.invalidateQueries({ queryKey: schoolAdminKeys.classes });
+    },
   });
 }

@@ -5,7 +5,8 @@ export const onboardSchoolSchema = z.object({
   slug: z
     .string()
     .trim()
-    .min(2, 'Slug must be at least 2 characters')
+    .min(3, 'Slug must be at least 3 characters')
+    .max(40, 'Slug must be at most 40 characters')
     .regex(/^[a-z0-9-]+$/, 'Use lowercase letters, numbers, and hyphens only'),
   planTier: z.enum(['basic', 'standard', 'premium']),
   billingCycle: z.enum(['monthly', 'yearly']),

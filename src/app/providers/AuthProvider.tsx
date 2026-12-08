@@ -116,7 +116,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       user,
       activeRole,
       isAuthenticated: Boolean(user),
-      isLoading: !bootstrapped && sessionQuery.isLoading,
+      isLoading: !bootstrapped || sessionQuery.isLoading,
       switchActiveRole,
       refreshSession,
       logout,

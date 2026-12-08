@@ -5,27 +5,39 @@ import { useTenant } from '@/app/providers/TenantContext';
 
 export function TenantGuard() {
   const { activeRole, logout } = useAuth();
-  const { tenantInfo } = useTenant();
+  const { tenantInfo, tenantSlug, error, errorCode } = useTenant();
 
   // Super Admin operates across tenants (tenantId: null)
   if (activeRole === 'SUPER_ADMIN') {
     return <Outlet />;
   }
 
-  if (tenantInfo && tenantInfo.status !== 'active') {
+  const derivedStatus: 'provisioning' | 'suspended' | 'archived' | null =
+    tenantInfo && tenantInfo.status !== 'active'
+      ? tenantInfo.status
+      : errorCode === 'TENANT_SUSPENDED'
+        ? 'suspended'
+        : errorCode === 'TENANT_PROVISIONING'
+          ? 'provisioning'
+          : null;
+
+  if (derivedStatus) {
     const config = {
       provisioning: {
         icon: Clock,
         tone: 'bg-teal-50 text-teal-700',
         title: 'School Workspace Provisioning',
-        body: 'Your school database compartment is currently being initialized. Please check back in a few moments.',
+        body:
+          error ||
+          'Your school database compartment is currently being initialized. Please check back in a few moments.',
       },
       suspended: {
         icon: ShieldAlert,
         tone: 'bg-amber-50 text-amber-700',
         title: 'Workspace Temporarily Suspended',
         body:
-          tenantInfo.statusReason ||
+          tenantInfo?.statusReason ||
+          error ||
           'Access to this school portal is currently paused due to subscription or administrative review. Please contact your school management.',
       },
       archived: {
@@ -34,7 +46,7 @@ export function TenantGuard() {
         title: 'Workspace Archived',
         body: 'This school workspace has been archived and is no longer active.',
       },
-    }[tenantInfo.status];
+    }[derivedStatus];
 
     const Icon = config.icon;
 
@@ -47,7 +59,7 @@ export function TenantGuard() {
             <Icon className="h-6 w-6" />
           </div>
           <p className="text-xs font-semibold tracking-wider text-slate-500 uppercase">
-            {tenantInfo.name}
+            {tenantInfo?.name ?? tenantSlug ?? 'School Workspace'}
           </p>
           <h1 className="mt-1 text-xl font-bold text-slate-900">{config.title}</h1>
           <p className="mt-2.5 text-sm leading-relaxed text-slate-600">{config.body}</p>

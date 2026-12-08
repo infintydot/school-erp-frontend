@@ -40,7 +40,7 @@ export function StudentHomeworkPage() {
       <Card>
         <CardHeader
           title="Homework Feed"
-          description="Submit action updates locally (TODO: wire POST /api/v1/student/homework/:id/submit)."
+          description="Submit completed assignments directly to your teachers."
         />
         <CardContent>
           {homework.isLoading ? (
@@ -88,9 +88,22 @@ export function StudentHomeworkPage() {
                   {hw.status !== 'submitted' ? (
                     <Button
                       size="sm"
-                      onClick={() => {
-                        void submitHw.mutateAsync(hw.id);
-                        toast({ title: 'Homework Marked Submitted', description: hw.title, variant: 'success' });
+                      isLoading={submitHw.isPending}
+                      onClick={async () => {
+                        try {
+                          await submitHw.mutateAsync(hw.id);
+                          toast({
+                            title: 'Homework Marked Submitted',
+                            description: hw.title,
+                            variant: 'success',
+                          });
+                        } catch (err) {
+                          toast({
+                            title: 'Submission Failed',
+                            description: getSafeErrorMessage(err),
+                            variant: 'error',
+                          });
+                        }
                       }}
                     >
                       <CheckCircle2 className="h-3.5 w-3.5" /> Mark Done

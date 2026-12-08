@@ -9,6 +9,7 @@ import type {
 } from '../schemas/superAdminSchemas';
 import type {
   AuditLogEntry,
+  DueSubscriptionItem,
   HealthReadiness,
   MaintenanceNotice,
   OnboardSchoolResult,
@@ -43,16 +44,31 @@ export const superAdminService = {
     const raw = await apiRequest<Record<string, unknown>>(API_ENDPOINTS.superAdmin.overview, {
       skipTenantHeader: true,
     });
+    const tenantsObj = (
+      raw.tenants && typeof raw.tenants === 'object' ? raw.tenants : {}
+    ) as Record<string, unknown>;
+    const subsObj = (
+      raw.subscriptions && typeof raw.subscriptions === 'object' ? raw.subscriptions : {}
+    ) as Record<string, unknown>;
+    const revenueObj = (
+      raw.revenue && typeof raw.revenue === 'object' ? raw.revenue : {}
+    ) as Record<string, unknown>;
+
     return {
-      totalSchools: Number(raw.totalSchools ?? raw.totalTenants ?? 0),
-      activeSchools: Number(raw.activeSchools ?? raw.activeTenants ?? 0),
-      suspendedSchools: Number(raw.suspendedSchools ?? raw.suspendedTenants ?? 0),
+      totalSchools: Number(tenantsObj.total ?? raw.totalSchools ?? raw.totalTenants ?? 0),
+      activeSchools: Number(tenantsObj.active ?? raw.activeSchools ?? raw.activeTenants ?? 0),
+      suspendedSchools: Number(
+        tenantsObj.suspended ?? raw.suspendedSchools ?? raw.suspendedTenants ?? 0,
+      ),
       totalStudentsAcrossPlatform:
         raw.totalStudents !== undefined ? Number(raw.totalStudents) : undefined,
       monthlyRecurringRevenueMinor: Number(
-        raw.monthlyRecurringRevenueMinor ?? raw.mrrMinorUnits ?? 0,
+        revenueObj.monthlyRecurringMinorUnits ??
+          raw.monthlyRecurringRevenueMinor ??
+          raw.mrrMinorUnits ??
+          0,
       ),
-      overdueCount: Number(raw.overdueCount ?? raw.pastDueCount ?? 0),
+      overdueCount: Number(subsObj.pastDue ?? raw.overdueCount ?? raw.pastDueCount ?? 0),
     };
   },
 
@@ -176,26 +192,67 @@ export const superAdminService = {
     });
   },
 
-  async listDueSubscriptions(): Promise<SchoolTenantSummary[]> {
+  async listDueSubscriptions(): Promise<DueSubscriptionItem[]> {
     const raw = await apiRequest<unknown>(API_ENDPOINTS.superAdmin.dueSubscriptions, {
       skipTenantHeader: true,
     });
-    return extractList<SchoolTenantSummary>(raw, ['subscriptions', 'tenants', 'items']);
+    return extractList<DueSubscriptionItem>(raw, ['subscriptions', 'tenants', 'items']);
   },
 
-  async enforceOverdue(): Promise<{ suspendedCount?: number }> {
-    return apiRequest<{ suspendedCount?: number }>(API_ENDPOINTS.superAdmin.enforceOverdue, {
+  async enforceOverdue(): Promise<{ suspendedCount: number; suspendedTenantIds: string[] }> {
+    const raw = await apiRequest<Record<string, unknown>>(API_ENDPOINTS.superAdmin.enforceOverdue, {
       method: 'POST',
       body: {},
       skipTenantHeader: true,
     });
+    const ids = Array.isArray(raw.suspendedTenantIds)
+      ? raw.suspendedTenantIds.map(String)
+      : [];
+    const count =
+      typeof raw.suspendedCount === 'number' ? raw.suspendedCount : ids.length;
+    return { suspendedCount: count, suspendedTenantIds: ids };
   },
 
   async listAuditLogs(): Promise<AuditLogEntry[]> {
     const raw = await apiRequest<unknown>(API_ENDPOINTS.superAdmin.auditLogs, {
       skipTenantHeader: true,
     });
-    return extractList<AuditLogEntry>(raw, ['logs', 'auditLogs', 'items']);
+    const rows = extractList<Record<string, unknown>>(raw, ['logs', 'auditLogs', 'items']);
+    return rows.map((row) => {
+      const meta = (
+        row.metadata && typeof row.metadata === 'object' ? row.metadata : {}
+      ) as Record<string, unknown>;
+      const statusCode = typeof row.statusCode === 'number' ? row.statusCode : 200;
+      const derivedSeverity: AuditLogEntry['severity'] =
+        row.severity === 'critical' || row.severity === 'warning' || row.severity === 'info'
+          ? row.severity
+          : statusCode >= 500
+            ? 'critical'
+            : statusCode >= 400
+              ? 'warning'
+              : 'info';
+
+      return {
+        id: String(row.id ?? ''),
+        action: String(row.action ?? ''),
+        actorId: typeof row.actorId === 'string' ? row.actorId : null,
+        actorRole: typeof row.actorRole === 'string' ? row.actorRole : null,
+        actorEmail:
+          (typeof row.actorEmail === 'string' && row.actorEmail) ||
+          (typeof meta.adminEmail === 'string' && meta.adminEmail) ||
+          (typeof row.actorRole === 'string' ? row.actorRole : undefined),
+        tenantId: typeof row.tenantId === 'string' ? row.tenantId : null,
+        tenantSlug:
+          (typeof row.tenantSlug === 'string' && row.tenantSlug) ||
+          (typeof meta.slug === 'string' && meta.slug) ||
+          (typeof row.tenantId === 'string' ? row.tenantId.slice(0, 8) : null),
+        resource: typeof row.resource === 'string' ? row.resource : undefined,
+        statusCode,
+        ipAddress: typeof row.ipAddress === 'string' ? row.ipAddress : null,
+        severity: derivedSeverity,
+        createdAt: String(row.createdAt ?? new Date().toISOString()),
+      };
+    });
   },
 
   async getSystemReadiness(): Promise<HealthReadiness> {

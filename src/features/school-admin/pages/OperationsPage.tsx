@@ -100,8 +100,8 @@ export function OperationsPage() {
                   <SelectInput {...expForm.register('category')}>
                     <option value="electricity">Electricity</option>
                     <option value="bus_fuel">Bus Fuel</option>
-                    <option value="repairs">Repairs</option>
-                    <option value="stationery">Stationery</option>
+                    <option value="maintenance">Maintenance &amp; Repairs</option>
+                    <option value="supplies">Supplies &amp; Stationery</option>
                     <option value="other">Other</option>
                   </SelectInput>
                 </FieldWrapper>
@@ -155,6 +155,7 @@ export function OperationsPage() {
                     <option value="book">Book</option>
                     <option value="library_asset">Library Asset</option>
                     <option value="sports_asset">Sports Asset</option>
+                    <option value="lab_equipment">Lab Equipment</option>
                   </SelectInput>
                 </FieldWrapper>
                 <FieldWrapper label="Qty" required>

@@ -31,7 +31,10 @@ export function MarksBucketingPage() {
   const [marksMap, setMarksMap] = useState<Record<string, string>>({});
   const [errBanner, setErrBanner] = useState<string | null>(null);
 
-  // Real-time local bucket preview while typing
+  const activeExam = (exams.data ?? []).find((e) => e.id === activeExamId);
+  const maxMarks = activeExam?.maxMarks && activeExam.maxMarks > 0 ? activeExam.maxMarks : 100;
+
+  // Real-time local bucket preview while typing (percentage-based to match backend bucketing)
   const livePreview = useMemo(() => {
     let weak = 0;
     let avg = 0;
@@ -41,12 +44,13 @@ export function MarksBucketingPage() {
       if (raw === undefined || raw === '') continue;
       const val = Number(raw);
       if (Number.isNaN(val)) continue;
-      if (val < 40) weak++;
-      else if (val >= 90) high++;
+      const pct = (val / maxMarks) * 100;
+      if (pct < 40) weak++;
+      else if (pct >= 90) high++;
       else avg++;
     }
     return { weak, avg, high };
-  }, [marksMap, students.data]);
+  }, [marksMap, students.data, maxMarks]);
 
   const handleSaveMarks = async () => {
     setErrBanner(null);
@@ -160,12 +164,13 @@ export function MarksBucketingPage() {
                 {(students.data ?? []).map((s) => {
                   const valStr = marksMap[s.id] ?? '';
                   const num = valStr === '' ? null : Number(valStr);
+                  const pct = num === null || Number.isNaN(num) ? null : (num / maxMarks) * 100;
                   const bucket =
-                    num === null || Number.isNaN(num)
+                    pct === null
                       ? null
-                      : num < 40
+                      : pct < 40
                         ? 'Weak'
-                        : num >= 90
+                        : pct >= 90
                           ? 'High'
                           : 'Average';
                   return (
@@ -176,8 +181,8 @@ export function MarksBucketingPage() {
                         <Input
                           type="number"
                           min={0}
-                          max={200}
-                          placeholder="0 - 100"
+                          max={maxMarks}
+                          placeholder={`0 - ${maxMarks}`}
                           value={valStr}
                           onChange={(e) =>
                             setMarksMap((prev) => ({ ...prev, [s.id]: e.target.value }))

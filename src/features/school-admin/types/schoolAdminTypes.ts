@@ -29,6 +29,7 @@ export interface ClassSectionItem {
   gradeName: string;
   section: string;
   capacity: number;
+  classTeacherStaffId?: string | null;
   classTeacherName?: string | null;
 }
 
@@ -175,6 +176,7 @@ export interface InventoryItem {
 
 export interface TransportRouteItem {
   id: string;
+  routeCode?: string;
   routeName: string;
   busNumber: string;
   driverName: string;
@@ -188,10 +190,18 @@ export interface TransportRouteItem {
   };
 }
 
-export interface TeacherMappingMock {
+export interface TeacherAssignmentItem {
   id: string;
-  classLabel: string;
-  subjectName: string;
-  teacherName: string;
+  academicYearId: string;
+  classId: string;
+  subjectId: string;
+  staffId: string;
+}
+
+export interface AssignTeacherMappingPayload {
+  academicYearId: string;
+  classId: string;
+  subjectId?: string;
+  staffId: string;
   roleType: 'CLASS_TEACHER' | 'SUBJECT_TEACHER';
 }

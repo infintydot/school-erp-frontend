@@ -22,23 +22,29 @@ export function PtaSchedulerPage() {
   const [status, setStatus] = useState<'approved' | 'rescheduled' | 'completed'>('approved');
   const [notes, setNotes] = useState('');
   const [rescheduledSlot, setRescheduledSlot] = useState('');
+  const [saveErr, setSaveErr] = useState<string | null>(null);
 
   const handleSave = async () => {
     if (!activeItem) return;
-    await resolvePta.mutateAsync({
-      id: activeItem.id,
-      payload: {
-        status,
-        meetingNotes: notes || undefined,
-        rescheduledSlot: status === 'rescheduled' ? rescheduledSlot : undefined,
-      },
-    });
-    toast({
-      title: 'PTA Request Updated',
-      description: `${activeItem.studentName} (${status})`,
-      variant: 'success',
-    });
-    setActiveItem(null);
+    setSaveErr(null);
+    try {
+      await resolvePta.mutateAsync({
+        id: activeItem.id,
+        payload: {
+          status,
+          meetingNotes: notes || undefined,
+          rescheduledSlot: status === 'rescheduled' ? rescheduledSlot : undefined,
+        },
+      });
+      toast({
+        title: 'PTA Request Updated',
+        description: `${activeItem.studentName} (${status})`,
+        variant: 'success',
+      });
+      setActiveItem(null);
+    } catch (err) {
+      setSaveErr(getSafeErrorMessage(err));
+    }
   };
 
   return (
@@ -55,7 +61,7 @@ export function PtaSchedulerPage() {
       <Card>
         <CardHeader
           title="Parent Appointment Queue"
-          description="Approve/reschedule mutations use local adapter (TODO: wire PATCH /api/v1/teachers/pta/:id)."
+          description="Approve, reschedule, or record follow-up notes directly against the tenant database."
         />
         <CardContent>
           {ptaQuery.isLoading ? (
@@ -102,9 +108,10 @@ export function PtaSchedulerPage() {
                       variant="outline"
                       onClick={() => {
                         setActiveItem(item);
+                        setSaveErr(null);
                         setStatus('approved');
                         setNotes(item.meetingNotes ?? '');
-                        setRescheduledSlot(item.rescheduledSlot ?? item.requestedSlot);
+                        setRescheduledSlot(item.rescheduledSlot ?? item.requestedSlot ?? '');
                       }}
                     >
                       <Check className="h-3.5 w-3.5" /> Manage
@@ -123,6 +130,7 @@ export function PtaSchedulerPage() {
         title={`PTA Meeting — ${activeItem?.studentName ?? ''}`}
       >
         <div className="space-y-4">
+          {saveErr ? <AlertBanner variant="error" message={saveErr} /> : null}
           <FieldWrapper label="Decision">
             <SelectInput
               value={status}
@@ -137,7 +145,7 @@ export function PtaSchedulerPage() {
             <FieldWrapper label="New Slot Date & Time">
               <Input
                 type="datetime-local"
-                value={rescheduledSlot.slice(0, 16)}
+                value={(rescheduledSlot || '').slice(0, 16)}
                 onChange={(e) => setRescheduledSlot(e.target.value)}
               />
             </FieldWrapper>

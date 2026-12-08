@@ -30,19 +30,23 @@ export function DoubtQueuePage() {
 
   const handleResolve = async () => {
     if (!replyTarget) return;
-    if (replyText.trim().length < 3) {
-      setReplyErr('Please enter a clear explanation for the student.');
+    if (replyText.trim().length < 5) {
+      setReplyErr('Please enter a clear explanation (at least 5 characters) for the student.');
       return;
     }
     setReplyErr(null);
-    await resolveDoubt.mutateAsync({ id: replyTarget.id, reply: replyText.trim() });
-    toast({
-      title: 'Doubt Marked Resolved',
-      description: `Student ${replyTarget.studentName} will be notified.`,
-      variant: 'success',
-    });
-    setReplyTarget(null);
-    setReplyText('');
+    try {
+      await resolveDoubt.mutateAsync({ id: replyTarget.id, reply: replyText.trim() });
+      toast({
+        title: 'Doubt Marked Resolved',
+        description: `Student ${replyTarget.studentName} will see your answer immediately.`,
+        variant: 'success',
+      });
+      setReplyTarget(null);
+      setReplyText('');
+    } catch (err) {
+      setReplyErr(getSafeErrorMessage(err));
+    }
   };
 
   return (
@@ -65,7 +69,7 @@ export function DoubtQueuePage() {
       <Card>
         <CardHeader
           title="Doubt Queue"
-          description="Reply mutation uses local adapter (TODO: wire PATCH /api/v1/teachers/doubts/:id)."
+          description="Submit explanations to resolve tickets directly in the student portal."
         />
         <CardContent>
           {doubts.isLoading ? (

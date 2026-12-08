@@ -41,8 +41,10 @@ export function HrPayrollPage() {
 
   const leaveForm = useForm<HrLeaveInput>({
     resolver: zodResolver(hrLeaveSchema),
-    defaultValues: { leaveType: 'casual', startDate: '', endDate: '', reason: '' },
+    defaultValues: { staffId: '', leaveType: 'casual', startDate: '', endDate: '', reason: '' },
   });
+
+  const staffNameById = new Map((staff.data ?? []).map((s) => [s.id, s.fullName]));
 
   const payForm = useForm<GeneratePayrollInput>({
     resolver: zodResolver(generatePayrollSchema),
@@ -91,18 +93,28 @@ export function HrPayrollPage() {
         <Card className="lg:col-span-6">
           <CardHeader
             title="Staff Leave Requests"
-            description="Submit leaves via API; approve/reject via local adapter (TODO: wire PATCH /hr/leaves/:id)."
+            description="Submit and approve or reject staff leave applications directly against the tenant database."
           />
           <CardContent className="space-y-5">
             <form onSubmit={leaveForm.handleSubmit(onLeaveSubmit)} className="space-y-3" noValidate>
               {leaveErr ? <AlertBanner variant="error" message={leaveErr} /> : null}
+              <FieldWrapper label="Staff Member" required error={leaveForm.formState.errors.staffId?.message}>
+                <SelectInput {...leaveForm.register('staffId')}>
+                  <option value="">Select staff member</option>
+                  {(staff.data ?? []).map((s) => (
+                    <option key={s.id} value={s.id}>
+                      {s.fullName} ({s.employeeCode})
+                    </option>
+                  ))}
+                </SelectInput>
+              </FieldWrapper>
               <div className="grid grid-cols-3 gap-2">
                 <FieldWrapper label="Type" required>
                   <SelectInput {...leaveForm.register('leaveType')}>
                     <option value="casual">Casual</option>
                     <option value="sick">Sick</option>
                     <option value="earned">Earned</option>
-                    <option value="unpaid">Unpaid</option>
+                    <option value="lop">Loss of Pay (LOP)</option>
                   </SelectInput>
                 </FieldWrapper>
                 <FieldWrapper label="From" required error={leaveForm.formState.errors.startDate?.message}>
@@ -125,7 +137,8 @@ export function HrPayrollPage() {
                 <div key={l.id} className="flex items-center justify-between gap-2 py-2.5">
                   <div>
                     <p className="text-sm font-semibold text-slate-900">
-                      {l.staffName ?? 'Staff'} • <span className="capitalize">{l.leaveType}</span>
+                      {l.staffName ?? (l.staffId ? staffNameById.get(l.staffId) : undefined) ?? 'Staff'} •{' '}
+                      <span className="capitalize">{l.leaveType}</span>
                     </p>
                     <p className="text-xs text-slate-500">
                       {l.startDate} to {l.endDate} — {l.reason}
@@ -208,12 +221,13 @@ export function HrPayrollPage() {
 
             {(payrollHistory.data ?? []).length > 0 ? (
               <div className="space-y-2 border-t border-slate-100 pt-3">
-                <p className="text-xs font-semibold text-slate-600">Generated Payslips (Session)</p>
+                <p className="text-xs font-semibold text-slate-600">Generated Payslips</p>
                 {(payrollHistory.data ?? []).map((p) => (
                   <div key={p.id} className="flex items-center justify-between rounded-xl border border-slate-200 p-3 text-xs">
                     <div>
                       <p className="font-semibold text-slate-900">
-                        {p.payMonth} • Net: {formatCurrencyMinor(p.netPayMinorUnits)}
+                        {p.staffName ?? staffNameById.get(p.staffId) ?? 'Staff'} • {p.payMonth} • Net:{' '}
+                        {formatCurrencyMinor(p.netPayMinorUnits)}
                       </p>
                       <p className="text-slate-500">
                         Gross: {formatCurrencyMinor(p.grossMinorUnits)} • PF: {formatCurrencyMinor(p.pfDeductionMinor)}
