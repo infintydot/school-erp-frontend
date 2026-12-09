@@ -56,6 +56,10 @@ export interface StaffMemberItem {
   secondaryRoles: UserRole[];
   temporaryPassword?: string;
   teachingSubject?: string;
+  assignedClassTeacherClassId?: string;
+  assignedClassTeacherLabel?: string;
+  subjectClassIds?: string[];
+  subjectClassLabels?: string[];
   aadhaarMasked?: string;
   panMasked?: string;
   documents?: StaffDocumentRef[];

@@ -1,7 +1,18 @@
 import { useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
-import { Check, Copy, FileCheck2, GraduationCap, Link2, Plus, Search, Upload, Users } from 'lucide-react';
+import {
+  Check,
+  Copy,
+  FileCheck2,
+  GraduationCap,
+  Link2,
+  Plus,
+  Search,
+  Upload,
+  Users,
+  X,
+} from 'lucide-react';
 import { useToast } from '@/app/providers/ToastContext';
 import { getSafeErrorMessage } from '@/api/errors';
 import { CsvBulkImportModal } from '@/features/onboarding/components/CsvBulkImportModal';
@@ -34,6 +45,8 @@ import {
   useTeacherMappings,
 } from '../hooks/useSchoolAdmin';
 import {
+  BLOOD_GROUP_ENUM,
+  SUBJECT_ENUM_OPTIONS,
   admitStudentSchema,
   createStaffSchema,
   type AdmitStudentInput,
@@ -70,11 +83,13 @@ export function DirectoryPage() {
   const [studentSearch, setStudentSearch] = useState('');
   const [studentClassFilter, setStudentClassFilter] = useState('');
   const [staffDocs, setStaffDocs] = useState<StaffDocumentRef[]>([]);
+  const [selectedSubjectClassIds, setSelectedSubjectClassIds] = useState<string[]>([]);
   const [studentDocsChecklist, setStudentDocsChecklist] = useState<string[]>([
     'Birth Certificate',
     'Student Aadhaar Copy',
   ]);
   const [copiedVal, setCopiedVal] = useState<string | null>(null);
+  const [copiedAll, setCopiedAll] = useState(false);
   const [provisionedCredInfo, setProvisionedCredInfo] = useState<{
     title: string;
     lines: { label: string; value: string }[];
@@ -118,6 +133,7 @@ export function DirectoryPage() {
       email: '',
       designation: 'Class Teacher',
       primaryRole: 'CLASS_TEACHER',
+      assignedClassTeacherClassId: '',
       secondarySubjectTeacher: true,
       teachingSubject: '',
       aadhaarNumber: '',
@@ -132,6 +148,13 @@ export function DirectoryPage() {
   const showSubjectField =
     watchedPrimaryRole === 'SUBJECT_TEACHER' ||
     (watchedPrimaryRole === 'CLASS_TEACHER' && watchedSecondarySubject);
+
+  const availableSubjectsEnum = Array.from(
+    new Set([
+      ...(subjects.data ?? []).map((s) => s.name),
+      ...SUBJECT_ENUM_OPTIONS,
+    ]),
+  );
 
   const classLabelById = new Map(
     (classes.data ?? []).map((c) => [c.id, `Grade ${c.gradeName}-${c.section}`]),
@@ -175,8 +198,55 @@ export function DirectoryPage() {
     setStaffDocs((prev) => [...prev, ...next]);
   };
 
+  const copyAllCredentials = async (title: string, lines: { label: string; value: string }[]) => {
+    const text = [title, ...lines.map((l) => `${l.label}: ${l.value}`)].join('\n');
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopiedAll(true);
+      toast({ title: 'All Credentials Copied', variant: 'success' });
+      window.setTimeout(() => setCopiedAll(false), 2000);
+    } catch {
+      // Clipboard blocked in restricted browser contexts
+    }
+  };
+
+  const openAddStaffModal = () => {
+    setStaffError(null);
+    setSelectedSubjectClassIds([]);
+    const existingCodes = new Set(
+      (staff.data ?? []).map((s) => s.employeeCode.trim().toUpperCase()),
+    );
+    let nextNum = 101 + (staff.data?.length ?? 0);
+    while (existingCodes.has(`EMP-${nextNum}`)) {
+      nextNum++;
+    }
+    staffForm.setValue('employeeCode', `EMP-${nextNum}`);
+    setStaffModal(true);
+  };
+
+  const openAdmitStudentModal = () => {
+    setStudentError(null);
+    const existingAdm = new Set(
+      (students.data ?? []).map((s) => s.admissionNumber.trim().toUpperCase()),
+    );
+    let nextNum = 1 + (students.data?.length ?? 0);
+    while (existingAdm.has(`ADM-2026-${String(nextNum).padStart(3, '0')}`)) {
+      nextNum++;
+    }
+    studentForm.setValue('admissionNumber', `ADM-2026-${String(nextNum).padStart(3, '0')}`);
+    setStudentModal(true);
+  };
+
   const onAdmitStudent = async (vals: AdmitStudentInput) => {
     setStudentError(null);
+    const admNorm = vals.admissionNumber.trim().toUpperCase();
+    if ((students.data ?? []).some((s) => s.admissionNumber.trim().toUpperCase() === admNorm)) {
+      studentForm.setError('admissionNumber', {
+        type: 'manual',
+        message: `Admission number "${vals.admissionNumber}" already exists in this school.`,
+      });
+      return;
+    }
     try {
       const res = await admitMutation.mutateAsync({
         ...vals,
@@ -219,8 +289,73 @@ export function DirectoryPage() {
 
   const onCreateStaff = async (vals: CreateStaffInput) => {
     setStaffError(null);
+    const codeNorm = vals.employeeCode.trim().toUpperCase();
+    const emailNorm = vals.email.trim().toLowerCase();
+    const existingStaff = staff.data ?? [];
+    if (existingStaff.some((s) => s.employeeCode.trim().toUpperCase() === codeNorm)) {
+      staffForm.setError('employeeCode', {
+        type: 'manual',
+        message: `Employee Code "${vals.employeeCode}" already exists. Use a unique code.`,
+      });
+      return;
+    }
+    if (existingStaff.some((s) => s.email.trim().toLowerCase() === emailNorm)) {
+      staffForm.setError('email', {
+        type: 'manual',
+        message: `Email "${vals.email}" is already registered in this school.`,
+      });
+      return;
+    }
     try {
-      const res = await staffMutation.mutateAsync({ ...vals, documents: staffDocs });
+      const assignedClassTeacherLabel = vals.assignedClassTeacherClassId
+        ? classLabelById.get(vals.assignedClassTeacherClassId)
+        : undefined;
+      const subjectClassLabels = selectedSubjectClassIds
+        .map((id) => classLabelById.get(id))
+        .filter((v): v is string => Boolean(v));
+
+      const res = await staffMutation.mutateAsync({
+        ...vals,
+        documents: staffDocs,
+        assignedClassTeacherLabel,
+        subjectClassIds: selectedSubjectClassIds,
+        subjectClassLabels,
+      });
+
+      // Persist Class Teacher / Subject Teacher DB assignments when IDs are available
+      if (res.id) {
+        if (vals.primaryRole === 'CLASS_TEACHER' && vals.assignedClassTeacherClassId) {
+          try {
+            await mappingMutation.mutateAsync({
+              academicYearId: activeAcademicYearId,
+              classId: vals.assignedClassTeacherClassId,
+              staffId: res.id,
+              roleType: 'CLASS_TEACHER',
+            });
+          } catch {
+            // Staff created; teacher mapping tab can adjust class assignment if needed
+          }
+        }
+        const matchedSubject = (subjects.data ?? []).find(
+          (sub) => sub.name.toLowerCase() === vals.teachingSubject?.trim().toLowerCase(),
+        );
+        if (matchedSubject && activeAcademicYearId && selectedSubjectClassIds.length > 0) {
+          for (const cid of selectedSubjectClassIds) {
+            try {
+              await mappingMutation.mutateAsync({
+                academicYearId: activeAcademicYearId,
+                classId: cid,
+                subjectId: matchedSubject.id,
+                staffId: res.id,
+                roleType: 'SUBJECT_TEACHER',
+              });
+            } catch {
+              // Continue assigning remaining classes
+            }
+          }
+        }
+      }
+
       toast({
         title: 'Staff Provisioned',
         description: `${vals.fullName} login created.`,
@@ -228,6 +363,7 @@ export function DirectoryPage() {
       });
       staffForm.reset();
       setStaffDocs([]);
+      setSelectedSubjectClassIds([]);
       setStaffModal(false);
       setProvisionedCredInfo({
         title: `Staff Credentials — ${vals.fullName}`,
@@ -256,10 +392,10 @@ export function DirectoryPage() {
             <Button variant="secondary" onClick={() => setCsvModalOpen(true)}>
               <Upload className="h-4 w-4" /> Import CSV
             </Button>
-            <Button variant="outline" onClick={() => setStaffModal(true)}>
+            <Button variant="outline" onClick={openAddStaffModal}>
               <Plus className="h-4 w-4" /> Add Staff
             </Button>
-            <Button onClick={() => setStudentModal(true)}>
+            <Button onClick={openAdmitStudentModal}>
               <Plus className="h-4 w-4" /> Admit Student
             </Button>
           </div>
@@ -399,11 +535,21 @@ export function DirectoryPage() {
                         </td>
                         <td className="px-5 py-3 text-xs text-slate-600">
                           <p>{st.email}</p>
-                          {st.teachingSubject ? (
-                            <Badge tone="indigo" className="mt-1">
-                              Subject: {st.teachingSubject}
-                            </Badge>
-                          ) : null}
+                          <div className="mt-1 flex flex-wrap gap-1">
+                            {st.assignedClassTeacherLabel ? (
+                              <Badge tone="emerald">
+                                Class In-Charge: {st.assignedClassTeacherLabel}
+                              </Badge>
+                            ) : null}
+                            {st.teachingSubject ? (
+                              <Badge tone="indigo">
+                                Subject: {st.teachingSubject}
+                                {st.subjectClassLabels && st.subjectClassLabels.length > 0
+                                  ? ` (${st.subjectClassLabels.join(', ')})`
+                                  : ''}
+                              </Badge>
+                            ) : null}
+                          </div>
                         </td>
                         <td className="px-5 py-3">
                           <div className="flex flex-wrap gap-1">
@@ -614,7 +760,13 @@ export function DirectoryPage() {
 
           <div className="grid grid-cols-2 gap-3">
             <FieldWrapper label="Blood Group" required error={studentForm.formState.errors.bloodGroup?.message}>
-              <Input placeholder="O+" {...studentForm.register('bloodGroup')} />
+              <SelectInput {...studentForm.register('bloodGroup')}>
+                {BLOOD_GROUP_ENUM.map((bg) => (
+                  <option key={bg} value={bg}>
+                    {bg}
+                  </option>
+                ))}
+              </SelectInput>
             </FieldWrapper>
             <FieldWrapper
               label="Student Aadhaar Number (12 Digits)"
@@ -734,35 +886,82 @@ export function DirectoryPage() {
           </div>
 
           {watchedPrimaryRole === 'CLASS_TEACHER' ? (
-            <label className="flex items-center gap-2 text-xs font-medium text-slate-700">
-              <input
-                type="checkbox"
-                className="h-4 w-4 accent-teal-700"
-                {...staffForm.register('secondarySubjectTeacher')}
-              />
-              Grant secondary Subject Teacher switcher access (Dual-Role)
-            </label>
+            <div className="space-y-3 rounded-xl border border-teal-100 bg-teal-50/40 p-3">
+              <FieldWrapper
+                label="Class Teacher For (In-Charge Class)"
+                hint="Select which class this teacher manages as Class Teacher."
+              >
+                <SelectInput {...staffForm.register('assignedClassTeacherClassId')}>
+                  <option value="">Assign later</option>
+                  {(classes.data ?? []).map((c) => (
+                    <option key={c.id} value={c.id}>
+                      Grade {c.gradeName}-{c.section}
+                    </option>
+                  ))}
+                </SelectInput>
+              </FieldWrapper>
+              <label className="flex items-center gap-2 text-xs font-medium text-slate-700">
+                <input
+                  type="checkbox"
+                  className="h-4 w-4 accent-teal-700"
+                  {...staffForm.register('secondarySubjectTeacher')}
+                />
+                Grant secondary Subject Teacher switcher access (Dual-Role)
+              </label>
+            </div>
           ) : null}
 
           {showSubjectField ? (
-            <FieldWrapper
-              label="Assigned Teaching Subject"
-              required
-              error={staffForm.formState.errors.teachingSubject?.message}
-              hint="Specify which subject this teacher handles (pick from school subjects or type)."
-            >
-              <Input
-                list="school-subjects-list"
-                placeholder="e.g. Mathematics, Physics, English"
-                hasError={Boolean(staffForm.formState.errors.teachingSubject)}
-                {...staffForm.register('teachingSubject')}
-              />
-              <datalist id="school-subjects-list">
-                {(subjects.data ?? []).map((sub) => (
-                  <option key={sub.id} value={sub.name} />
-                ))}
-              </datalist>
-            </FieldWrapper>
+            <div className="space-y-3 rounded-xl border border-indigo-100 bg-indigo-50/40 p-3">
+              <FieldWrapper
+                label="Assigned Teaching Subject"
+                required
+                error={staffForm.formState.errors.teachingSubject?.message}
+              >
+                <SelectInput
+                  hasError={Boolean(staffForm.formState.errors.teachingSubject)}
+                  {...staffForm.register('teachingSubject')}
+                >
+                  <option value="">Select subject</option>
+                  {availableSubjectsEnum.map((subName) => (
+                    <option key={subName} value={subName}>
+                      {subName}
+                    </option>
+                  ))}
+                </SelectInput>
+              </FieldWrapper>
+
+              {(classes.data ?? []).length > 0 ? (
+                <div className="space-y-1.5">
+                  <p className="text-xs font-semibold text-slate-700">
+                    Classes Taught for this Subject
+                  </p>
+                  <div className="flex flex-wrap gap-1.5">
+                    {(classes.data ?? []).map((c) => {
+                      const active = selectedSubjectClassIds.includes(c.id);
+                      return (
+                        <button
+                          key={c.id}
+                          type="button"
+                          onClick={() =>
+                            setSelectedSubjectClassIds((prev) =>
+                              active ? prev.filter((id) => id !== c.id) : [...prev, c.id],
+                            )
+                          }
+                          className={`rounded-lg border px-2.5 py-1 text-xs font-semibold transition cursor-pointer ${
+                            active
+                              ? 'border-indigo-600 bg-indigo-600 text-white'
+                              : 'border-slate-200 bg-white text-slate-700 hover:border-indigo-300'
+                          }`}
+                        >
+                          Grade {c.gradeName}-{c.section}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              ) : null}
+            </div>
           ) : null}
 
           <div className="grid grid-cols-2 gap-3">
@@ -798,7 +997,10 @@ export function DirectoryPage() {
                     multiple
                     accept=".pdf,.png,.jpg,.jpeg"
                     className="hidden"
-                    onChange={(e) => handleStaffFileChange(e.target.files)}
+                    onChange={(e) => {
+                      handleStaffFileChange(e.target.files);
+                      e.target.value = '';
+                    }}
                   />
                 </label>
               </FieldWrapper>
@@ -806,8 +1008,20 @@ export function DirectoryPage() {
             {staffDocs.length > 0 ? (
               <div className="flex flex-wrap gap-1.5 pt-1">
                 {staffDocs.map((doc, idx) => (
-                  <Badge key={idx} tone="emerald">
-                    {doc.name} ({doc.sizeKb} KB)
+                  <Badge key={`${doc.name}-${idx}`} tone="emerald" className="pr-1.5">
+                    <span>
+                      {doc.name} ({doc.sizeKb} KB)
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setStaffDocs((prev) => prev.filter((_, itemIdx) => itemIdx !== idx))
+                      }
+                      aria-label={`Remove ${doc.name}`}
+                      className="ml-1 rounded-full p-0.5 text-emerald-800 transition hover:bg-rose-100 hover:text-rose-700 cursor-pointer"
+                    >
+                      <X className="h-3 w-3" />
+                    </button>
                   </Badge>
                 ))}
               </div>
@@ -856,9 +1070,29 @@ export function DirectoryPage() {
               <p className="mt-2 text-amber-700">{provisionedCredInfo.note}</p>
             ) : null}
           </div>
-          <Button className="w-full" onClick={() => setProvisionedCredInfo(null)}>
-            Done
-          </Button>
+          <div className="flex flex-col gap-2 sm:flex-row">
+            <Button
+              type="button"
+              variant="secondary"
+              className="flex-1"
+              onClick={() =>
+                void copyAllCredentials(
+                  provisionedCredInfo?.title ?? 'Login Credentials',
+                  provisionedCredInfo?.lines ?? [],
+                )
+              }
+            >
+              {copiedAll ? (
+                <Check className="h-4 w-4 text-emerald-600" />
+              ) : (
+                <Copy className="h-4 w-4" />
+              )}
+              {copiedAll ? 'Copied All!' : 'Copy All Credentials'}
+            </Button>
+            <Button className="flex-1" onClick={() => setProvisionedCredInfo(null)}>
+              Done
+            </Button>
+          </div>
         </div>
       </Modal>
 

@@ -133,12 +133,17 @@ export function parseErrorBody(body: unknown, status: number): ApiError {
     }
   }
 
+  const baseMessage = sanitizeErrorMessage(rawMessage, status);
+  const safeRef = requestId ? ` (Ref: ${requestId.slice(0, 8)})` : '';
+  const finalMessage =
+    status >= 500 && !baseMessage.includes('(Ref:') ? `${baseMessage}${safeRef}` : baseMessage;
+
   return new ApiError({
     status,
     code,
     requestId,
     fieldErrors,
-    message: sanitizeErrorMessage(rawMessage, status),
+    message: finalMessage,
   });
 }
 

@@ -120,9 +120,11 @@ export function ClassRosterPage() {
               ) : (
                 <div className="grid gap-3 p-5 sm:grid-cols-2 lg:grid-cols-3">
                   {filtered.map((s) => (
-                    <div
+                    <button
                       key={s.id}
-                      className="rounded-xl border border-slate-200/80 bg-slate-50/40 p-4 transition hover:border-teal-200"
+                      type="button"
+                      onClick={() => navigate(`/class-teacher/my-class/${s.id}`)}
+                      className="rounded-xl border border-slate-200/80 bg-slate-50/40 p-4 text-left transition hover:border-teal-300 hover:bg-teal-50/30 cursor-pointer"
                     >
                       <div className="flex items-start justify-between gap-2">
                         <div>
@@ -133,11 +135,14 @@ export function ClassRosterPage() {
                         </div>
                         <Badge tone="rose">{s.bloodGroup ?? 'N/A'}</Badge>
                       </div>
-                      <div className="mt-3 border-t border-slate-200/60 pt-2 text-xs text-slate-600">
-                        <p>Parent: {s.parentName ?? '—'}</p>
-                        <p>Contact: {s.parentPhone ?? '—'}</p>
+                      <div className="mt-3 flex items-center justify-between border-t border-slate-200/60 pt-2 text-xs text-slate-600">
+                        <div>
+                          <p>Parent: {s.parentName ?? '—'}</p>
+                          <p>Contact: {s.parentPhone ?? '—'}</p>
+                        </div>
+                        <span className="font-semibold text-teal-700">Profile →</span>
                       </div>
-                    </div>
+                    </button>
                   ))}
                 </div>
               )}

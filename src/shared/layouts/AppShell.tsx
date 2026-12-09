@@ -205,69 +205,95 @@ export function AppShell({ children }: { children?: ReactNode }) {
       {/* Main Column */}
       <div className="flex min-w-0 flex-1 flex-col">
         {/* Top Bar */}
-        <header className="sticky top-0 z-30 flex h-16 items-center justify-between gap-3 border-b border-slate-200/80 bg-white/95 px-4 backdrop-blur-xs sm:px-6">
-          <div className="flex min-w-0 items-center gap-3">
-            <button
-              type="button"
-              onClick={() => setMobileMenuOpen(true)}
-              className="rounded-xl border border-slate-200 p-2 text-slate-600 hover:bg-slate-50 md:hidden"
-              aria-label="Open navigation menu"
-            >
-              <Menu className="h-4 w-4" />
-            </button>
-            <div className="min-w-0 md:hidden">
-              <p className="truncate text-sm font-bold text-slate-900">{brandName}</p>
-              <p className="truncate text-[11px] font-medium text-teal-700">
-                {getRoleLabel(activeRole)}
-              </p>
+        <header className="sticky top-0 z-30 border-b border-slate-200/80 bg-white/95 pt-[env(safe-area-inset-top)] backdrop-blur-xs">
+          <div className="flex h-14 items-center justify-between gap-2 px-4 sm:h-16 sm:gap-3 sm:px-6">
+            <div className="flex min-w-0 items-center gap-2.5 sm:gap-3">
+              <button
+                type="button"
+                onClick={() => setMobileMenuOpen(true)}
+                className="shrink-0 rounded-xl border border-slate-200 p-2 text-slate-600 hover:bg-slate-50 md:hidden"
+                aria-label="Open navigation menu"
+              >
+                <Menu className="h-4 w-4" />
+              </button>
+              <div className="min-w-0 md:hidden">
+                <p className="truncate text-sm font-bold leading-tight text-slate-900">{brandName}</p>
+                <p className="truncate text-[11px] font-medium text-teal-700">
+                  {getRoleLabel(activeRole)}
+                </p>
+              </div>
+              <div className="hidden items-center gap-2 md:flex">
+                <span className="inline-flex items-center gap-1.5 rounded-full bg-teal-50 px-3 py-1 text-xs font-semibold text-teal-800">
+                  <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
+                  {activeRole === 'SUPER_ADMIN'
+                    ? 'SaaS Owner Control'
+                    : `Workspace: ${tenantSlug ?? 'default'}`}
+                </span>
+              </div>
             </div>
-            <div className="hidden items-center gap-2 md:flex">
-              <span className="inline-flex items-center gap-1.5 rounded-full bg-teal-50 px-3 py-1 text-xs font-semibold text-teal-800">
-                <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
-                {activeRole === 'SUPER_ADMIN'
-                  ? 'SaaS Owner Control'
-                  : `Workspace: ${tenantSlug ?? 'default'}`}
-              </span>
+
+            <div className="flex shrink-0 items-center gap-2">
+              {installPrompt ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    void installPrompt.prompt();
+                    setInstallPrompt(null);
+                  }}
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-teal-200 bg-teal-50 px-2.5 py-1.5 text-xs font-semibold text-teal-800 transition hover:bg-teal-100"
+                >
+                  <Download className="h-3.5 w-3.5" />
+                  <span className="hidden sm:inline">Install App</span>
+                </button>
+              ) : null}
+
+              {/* Dual-Role Switcher on tablet/desktop */}
+              {hasMultipleRoles ? (
+                <div className="hidden items-center gap-1 rounded-xl border border-slate-200 bg-slate-50 p-1 sm:flex">
+                  <ArrowLeftRight className="ml-1.5 h-3.5 w-3.5 text-slate-500" />
+                  {user.effectiveRoles.map((role) => (
+                    <button
+                      key={role}
+                      type="button"
+                      onClick={() => handleRoleSwitch(role)}
+                      className={cn(
+                        'rounded-lg px-2.5 py-1 text-xs font-semibold transition cursor-pointer',
+                        role === activeRole
+                          ? 'bg-teal-700 text-white shadow-xs'
+                          : 'text-slate-600 hover:bg-white hover:text-slate-900',
+                      )}
+                    >
+                      {getRoleLabel(role)}
+                    </button>
+                  ))}
+                </div>
+              ) : null}
             </div>
           </div>
 
-          <div className="flex items-center gap-2">
-            {installPrompt ? (
-              <button
-                type="button"
-                onClick={() => {
-                  void installPrompt.prompt();
-                  setInstallPrompt(null);
-                }}
-                className="inline-flex items-center gap-1.5 rounded-xl border border-teal-200 bg-teal-50 px-3 py-1.5 text-xs font-semibold text-teal-800 transition hover:bg-teal-100"
-              >
-                <Download className="h-3.5 w-3.5" />
-                <span className="hidden sm:inline">Install App</span>
-              </button>
-            ) : null}
-
-            {/* Dual-Role Switcher (e.g. CLASS_TEACHER <-> SUBJECT_TEACHER) */}
-            {hasMultipleRoles ? (
-              <div className="flex items-center gap-1 rounded-xl border border-slate-200 bg-slate-50 p-1">
-                <ArrowLeftRight className="ml-1.5 hidden h-3.5 w-3.5 text-slate-500 sm:block" />
+          {/* Clean second bar on narrow mobile for Dual-Role switching without cramping top bar */}
+          {hasMultipleRoles ? (
+            <div className="flex items-center gap-1 border-t border-slate-100 bg-slate-50/80 px-4 py-1.5 sm:hidden">
+              <ArrowLeftRight className="mr-1 h-3.5 w-3.5 shrink-0 text-slate-500" />
+              <div className="grid flex-1 grid-cols-2 gap-1">
                 {user.effectiveRoles.map((role) => (
                   <button
                     key={role}
                     type="button"
                     onClick={() => handleRoleSwitch(role)}
                     className={cn(
-                      'rounded-lg px-2.5 py-1 text-xs font-semibold transition cursor-pointer',
+                      'rounded-lg px-2 py-1 text-[11px] font-semibold transition cursor-pointer truncate',
                       role === activeRole
                         ? 'bg-teal-700 text-white shadow-xs'
-                        : 'text-slate-600 hover:bg-white hover:text-slate-900',
+                        : 'bg-white text-slate-600 border border-slate-200/70',
                     )}
                   >
                     {getRoleLabel(role)}
                   </button>
                 ))}
               </div>
-            ) : null}
-          </div>
+            </div>
+          ) : null}
         </header>
 
         {/* Page Content */}
@@ -307,6 +333,30 @@ export function AppShell({ children }: { children?: ReactNode }) {
             </div>
 
             <nav className="flex-1 space-y-1 overflow-y-auto p-3">
+              {hasMultipleRoles ? (
+                <div className="mb-3 rounded-xl border border-slate-200 bg-slate-50 p-2">
+                  <p className="mb-1.5 px-1 text-[10px] font-bold tracking-wider text-slate-500 uppercase">
+                    Switch Role Mode
+                  </p>
+                  <div className="grid grid-cols-2 gap-1">
+                    {user.effectiveRoles.map((role) => (
+                      <button
+                        key={role}
+                        type="button"
+                        onClick={() => handleRoleSwitch(role)}
+                        className={cn(
+                          'rounded-lg px-2 py-1.5 text-[11px] font-semibold transition cursor-pointer truncate',
+                          role === activeRole
+                            ? 'bg-teal-700 text-white shadow-xs'
+                            : 'bg-white text-slate-700 border border-slate-200/70',
+                        )}
+                      >
+                        {getRoleLabel(role)}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              ) : null}
               {navItems.map((item) => {
                 const Icon = item.icon;
                 return (

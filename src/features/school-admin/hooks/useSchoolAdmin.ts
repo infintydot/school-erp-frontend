@@ -114,8 +114,14 @@ export function useCreateSubject() {
 export function useCreateStaff() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (p: CreateStaffInput & { documents?: StaffDocumentRef[] }) =>
-      schoolAdminService.createStaff(p),
+    mutationFn: (
+      p: CreateStaffInput & {
+        documents?: StaffDocumentRef[];
+        subjectClassIds?: string[];
+        subjectClassLabels?: string[];
+        assignedClassTeacherLabel?: string;
+      },
+    ) => schoolAdminService.createStaff(p),
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: schoolAdminKeys.staff });
       void qc.invalidateQueries({ queryKey: schoolAdminKeys.dashboard });

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { configureApiClient } from '@/api/client';
 import { authService } from '@/features/auth/services/authService';
+import { hasExplicitTenantInLocation } from '@/shared/lib/tenant';
 import type { AuthUser, UserRole } from '@/shared/types/auth';
 import { AuthContext } from './AuthContext';
 import { useTenant } from './TenantContext';
@@ -42,9 +43,24 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const sessionQuery = useQuery({
     queryKey: ['auth-session-bootstrap'],
     queryFn: async () => {
+      const explicitInUrl = hasExplicitTenantInLocation();
+      if (explicitInUrl && tenantSlugRef.current) {
+        try {
+          return await authService.getMe(tenantSlugRef.current);
+        } catch {
+          // Fall back to cookie-based resolution without forced tenant header
+        }
+      }
       try {
-        return await authService.getMe(tenantSlugRef.current);
+        return await authService.getMe(null);
       } catch {
+        if (!explicitInUrl && tenantSlugRef.current) {
+          try {
+            return await authService.getMe(tenantSlugRef.current);
+          } catch {
+            return null;
+          }
+        }
         return null;
       }
     },
@@ -58,7 +74,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       queueMicrotask(() => {
         setUser(me);
         setActiveRole(me ? me.primaryRole : null);
-        if (me?.tenantSlug && me.tenantSlug !== tenantSlugRef.current) {
+        if (me?.primaryRole === 'SUPER_ADMIN') {
+          setTenantSlug(null);
+        } else if (me?.tenantSlug && me.tenantSlug !== tenantSlugRef.current) {
           setTenantSlug(me.tenantSlug);
         }
         setBootstrapped(true);
@@ -75,8 +93,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         setActiveRole((prev) =>
           prev && me.effectiveRoles.includes(prev) ? prev : me.primaryRole,
         );
-        if (me.tenantSlug && me.tenantSlug !== tenantSlugRef.current) {
+        if (me.primaryRole === 'SUPER_ADMIN') {
+          setTenantSlug(null);
+        } else if (me.tenantSlug && me.tenantSlug !== tenantSlugRef.current) {
           setTenantSlug(me.tenantSlug);
+        } else if (overrideSlug && overrideSlug !== tenantSlugRef.current) {
+          setTenantSlug(overrideSlug);
         }
         setBootstrapped(true);
         return me;
@@ -116,7 +138,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       user,
       activeRole,
       isAuthenticated: Boolean(user),
-      isLoading: !bootstrapped || sessionQuery.isLoading,
+      isLoading: !bootstrapped && sessionQuery.isLoading,
       switchActiveRole,
       refreshSession,
       logout,

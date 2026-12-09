@@ -359,9 +359,32 @@ export function TenantsOnboardingPage() {
                 )}
               </div>
             ) : null}
-            <Button className="w-full" onClick={() => setOnboardOpen(false)}>
-              Done
-            </Button>
+            <div className="flex flex-col gap-2 sm:flex-row">
+              {createdResult.adminCredentials ? (
+                <Button
+                  type="button"
+                  variant="secondary"
+                  className="flex-1"
+                  onClick={() => {
+                    const text = [
+                      `School: ${createdResult.tenant?.name ?? ''}`,
+                      `School Slug: ${createdResult.tenant?.slug ?? ''}`,
+                      `Admin Email: ${createdResult.adminCredentials?.email ?? ''}`,
+                      ...(createdResult.adminCredentials?.temporaryPassword
+                        ? [`Temporary Password: ${createdResult.adminCredentials.temporaryPassword}`]
+                        : []),
+                    ].join('\n');
+                    void copyValue(text);
+                    toast({ title: 'All Credentials Copied', variant: 'success' });
+                  }}
+                >
+                  <Copy className="h-4 w-4" /> Copy All Credentials
+                </Button>
+              ) : null}
+              <Button className="flex-1" onClick={() => setOnboardOpen(false)}>
+                Done
+              </Button>
+            </div>
           </div>
         ) : (
           <form onSubmit={onboardForm.handleSubmit(handleOnboardSubmit)} className="space-y-4" noValidate>

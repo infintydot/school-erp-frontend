@@ -45,3 +45,10 @@ export function isSubdomainLocked(): boolean {
   const sub = hostname.slice(0, -(baseDomain.length + 1));
   return Boolean(sub && sub !== 'www' && sub !== 'api');
 }
+
+export function hasExplicitTenantInLocation(): boolean {
+  if (isSubdomainLocked()) return true;
+  if (typeof window === 'undefined') return false;
+  const params = new URLSearchParams(window.location.search);
+  return isValidTenantSlug(params.get('tenant'));
+}
