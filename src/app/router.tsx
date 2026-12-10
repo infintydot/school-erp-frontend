@@ -1,5 +1,7 @@
-import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
+import { useEffect } from 'react';
+import { BrowserRouter, Navigate, Route, Routes, useSearchParams } from 'react-router-dom';
 import { useAuth } from '@/app/providers/AuthContext';
+import { useTenant } from '@/app/providers/TenantContext';
 import { FeatureGuard } from '@/app/guards/FeatureGuard';
 import { FeeIsolationGuard } from '@/app/guards/FeeIsolationGuard';
 import { ProtectedRoute } from '@/app/guards/ProtectedRoute';
@@ -11,6 +13,8 @@ import { AttendancePage } from '@/features/class-teacher/pages/AttendancePage';
 import { BehaviorPage } from '@/features/class-teacher/pages/BehaviorPage';
 import { BroadcastsPage } from '@/features/class-teacher/pages/BroadcastsPage';
 import { ClassRosterPage } from '@/features/class-teacher/pages/ClassRosterPage';
+import { ClassStudentProfilePage } from '@/features/class-teacher/pages/ClassStudentProfilePage';
+import { MyClassPage } from '@/features/class-teacher/pages/MyClassPage';
 import { PtaSchedulerPage } from '@/features/class-teacher/pages/PtaSchedulerPage';
 import { PublicJoinPage } from '@/features/onboarding/pages/PublicJoinPage';
 import { ParentActivityPage } from '@/features/parent/pages/ParentActivityPage';
@@ -53,9 +57,38 @@ function RootRedirect() {
   return <Navigate to={getDefaultRouteForRole(activeRole)} replace />;
 }
 
+function TenantUrlSync() {
+  const { tenantSlug, isSubdomainFixed } = useTenant();
+  const { activeRole } = useAuth();
+  const [searchParams, setSearchParams] = useSearchParams();
+
+  useEffect(() => {
+    if (isSubdomainFixed) return;
+
+    const currentParam = searchParams.get('tenant');
+    if (activeRole === 'SUPER_ADMIN') {
+      if (currentParam) {
+        const next = new URLSearchParams(searchParams);
+        next.delete('tenant');
+        setSearchParams(next, { replace: true });
+      }
+      return;
+    }
+
+    if (tenantSlug && currentParam !== tenantSlug) {
+      const next = new URLSearchParams(searchParams);
+      next.set('tenant', tenantSlug);
+      setSearchParams(next, { replace: true });
+    }
+  }, [tenantSlug, isSubdomainFixed, activeRole, searchParams, setSearchParams]);
+
+  return null;
+}
+
 export function AppRouter() {
   return (
     <BrowserRouter>
+      <TenantUrlSync />
       <Routes>
         <Route path="/login" element={<LoginPage />} />
         <Route path="/join" element={<PublicJoinPage />} />
@@ -96,6 +129,8 @@ export function AppRouter() {
               {/* Tier 3A: Class Teacher (Fees Strictly Hidden) */}
               <Route element={<RoleGuard allowedRoles={['CLASS_TEACHER']} />}>
                 <Route path="/class-teacher" element={<ClassRosterPage />} />
+                <Route path="/class-teacher/my-class" element={<MyClassPage />} />
+                <Route path="/class-teacher/my-class/:studentId" element={<ClassStudentProfilePage />} />
                 <Route path="/class-teacher/attendance" element={<AttendancePage />} />
                 <Route path="/class-teacher/broadcasts" element={<BroadcastsPage />} />
                 <Route path="/class-teacher/behavior" element={<BehaviorPage />} />

@@ -20,6 +20,37 @@ export const createSubjectSchema = z.object({
   department: z.string().trim().min(2, 'Department is required'),
 });
 
+export const BLOOD_GROUP_ENUM = [
+  'O+',
+  'O-',
+  'A+',
+  'A-',
+  'B+',
+  'B-',
+  'AB+',
+  'AB-',
+] as const;
+
+export const SUBJECT_ENUM_OPTIONS = [
+  'Mathematics',
+  'Science',
+  'Physics',
+  'Chemistry',
+  'Biology',
+  'English',
+  'Tamil',
+  'Hindi',
+  'Social Science',
+  'History',
+  'Geography',
+  'Computer Science',
+  'Commerce',
+  'Accountancy',
+  'Economics',
+  'General Knowledge',
+  'Physical Education',
+] as const;
+
 const AADHAAR_REGEX = /^\d{12}$/;
 const PAN_REGEX = /^[A-Z]{5}[0-9]{4}[A-Z]$/;
 
@@ -30,6 +61,7 @@ export const createStaffSchema = z
     email: z.string().trim().email('Valid email is required'),
     designation: z.string().trim().min(2, 'Designation is required'),
     primaryRole: z.enum(['SCHOOL_ADMIN', 'CLASS_TEACHER', 'SUBJECT_TEACHER']),
+    assignedClassTeacherClassId: z.string().optional(),
     secondarySubjectTeacher: z.boolean(),
     teachingSubject: z.string().trim().optional(),
     aadhaarNumber: z
@@ -65,7 +97,7 @@ export const createStaffSchema = z
       return !needsSubject || Boolean(val.teachingSubject?.trim());
     },
     {
-      message: 'Specify which subject this teacher handles',
+      message: 'Select which subject this teacher handles',
       path: ['teachingSubject'],
     },
   );
@@ -75,7 +107,7 @@ export const admitStudentSchema = z
     admissionNumber: z.string().trim().min(2, 'Admission number is required'),
     rollNumber: z.string().trim().min(1, 'Roll number is required'),
     fullName: z.string().trim().min(2, 'Student full name is required'),
-    bloodGroup: z.string().trim().min(1, 'Blood group is required'),
+    bloodGroup: z.enum(BLOOD_GROUP_ENUM, { message: 'Select a valid blood group' }),
     dateOfBirth: z.string().optional(),
     gender: z.enum(['male', 'female', 'other']),
     aadhaarNumber: z

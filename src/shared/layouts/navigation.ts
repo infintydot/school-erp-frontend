@@ -64,9 +64,10 @@ const ROLE_NAV_MAP: Record<UserRole, NavItem[]> = {
     { label: 'Admin Profile', to: '/profile', icon: UserCircle2 },
   ],
   CLASS_TEACHER: [
-    { label: 'My Class Roster', shortLabel: 'Roster', to: '/class-teacher', icon: Users, mobilePrimary: true },
+    { label: 'Class Overview', shortLabel: 'Home', to: '/class-teacher', icon: LayoutDashboard, mobilePrimary: true },
+    { label: 'My Class', shortLabel: 'My Class', to: '/class-teacher/my-class', icon: GraduationCap, mobilePrimary: true },
     { label: '30s Attendance', shortLabel: 'Attend', to: '/class-teacher/attendance', icon: ClipboardCheck, mobilePrimary: true },
-    { label: 'Parent Broadcasts', shortLabel: 'Notes', to: '/class-teacher/broadcasts', icon: MessageSquare, mobilePrimary: true },
+    { label: 'Parent Broadcasts', shortLabel: 'Notes', to: '/class-teacher/broadcasts', icon: MessageSquare },
     { label: '5-Star Behavior', shortLabel: 'Behavior', to: '/class-teacher/behavior', icon: Star },
     { label: 'PTA Scheduler', shortLabel: 'PTA', to: '/class-teacher/pta', icon: CalendarCheck2, mobilePrimary: true },
     { label: 'Teacher Profile', shortLabel: 'Profile', to: '/profile', icon: UserCircle2 },

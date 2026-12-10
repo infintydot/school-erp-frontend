@@ -1,5 +1,5 @@
 import { useCallback, useMemo, useState, type ReactNode } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { authService } from '@/features/auth/services/authService';
 import { ApiError, getSafeErrorMessage } from '@/api/errors';
 import { isSubdomainLocked, resolveInitialTenantSlug } from '@/shared/lib/tenant';
@@ -7,6 +7,7 @@ import type { TenantFeatureKey } from '@/shared/types/auth';
 import { TenantContext } from './TenantContext';
 
 export function TenantProvider({ children }: { children: ReactNode }) {
+  const queryClient = useQueryClient();
   const [tenantSlug, setTenantSlugState] = useState<string | null>(() => resolveInitialTenantSlug());
   const isSubdomainFixed = useMemo(() => isSubdomainLocked(), []);
 
@@ -19,11 +20,19 @@ export function TenantProvider({ children }: { children: ReactNode }) {
 
   const setTenantSlug = useCallback(
     (nextSlug: string | null) => {
-      if (isSubdomainFixed) return;
+      if (isSubdomainFixed && nextSlug !== null) return;
       const cleaned = nextSlug?.trim().toLowerCase() || null;
-      setTenantSlugState(cleaned);
+      setTenantSlugState((prev) => {
+        if (prev !== cleaned) {
+          queryClient.removeQueries({
+            predicate: (q) =>
+              q.queryKey[0] !== 'tenant-info' && q.queryKey[0] !== 'auth-session-bootstrap',
+          });
+        }
+        return cleaned;
+      });
     },
-    [isSubdomainFixed],
+    [isSubdomainFixed, queryClient],
   );
 
   const refetchTenant = useCallback(async () => {

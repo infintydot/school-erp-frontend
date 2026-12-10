@@ -1,5 +1,6 @@
 import { apiRequest } from '@/api/client';
 import { API_ENDPOINTS } from '@/api/endpoints';
+import { ApiError } from '@/api/errors';
 import type {
   AdmitStudentInput,
   AssignFeeLedgerInput,
@@ -60,6 +61,10 @@ const mockStaffKycByEmail = new Map<
   string,
   {
     teachingSubject?: string;
+    assignedClassTeacherClassId?: string;
+    assignedClassTeacherLabel?: string;
+    subjectClassIds?: string[];
+    subjectClassLabels?: string[];
     aadhaarMasked?: string;
     panMasked?: string;
     documents?: StaffDocumentRef[];
@@ -171,13 +176,18 @@ export const schoolAdminService = {
   },
 
   async createStaff(
-    payload: CreateStaffInput & { documents?: StaffDocumentRef[] },
+    payload: CreateStaffInput & {
+      documents?: StaffDocumentRef[];
+      subjectClassIds?: string[];
+      subjectClassLabels?: string[];
+      assignedClassTeacherLabel?: string;
+    },
   ): Promise<StaffMemberItem> {
     const secondaryRoles =
       payload.primaryRole === 'CLASS_TEACHER' && payload.secondarySubjectTeacher
         ? ['SUBJECT_TEACHER']
         : [];
-    const body: Record<string, unknown> = {
+    const coreBody = {
       employeeCode: payload.employeeCode,
       fullName: payload.fullName,
       email: payload.email,
@@ -185,14 +195,29 @@ export const schoolAdminService = {
       primaryRole: payload.primaryRole,
       secondaryRoles,
     };
-    if (payload.password?.trim()) {
-      body.initialPassword = payload.password.trim();
+    const customPassword = payload.password?.trim();
+    const requestBody = customPassword
+      ? { ...coreBody, initialPassword: customPassword }
+      : coreBody;
+
+    let raw: Record<string, unknown>;
+    try {
+      raw = await apiRequest<Record<string, unknown>>(API_ENDPOINTS.schoolAdmin.staff, {
+        method: 'POST',
+        body: requestBody,
+      });
+    } catch (err) {
+      // Only retry on 400 validation error when optional initialPassword was rejected; never retry 500s on POST
+      if (customPassword && err instanceof ApiError && err.status === 400) {
+        raw = await apiRequest<Record<string, unknown>>(API_ENDPOINTS.schoolAdmin.staff, {
+          method: 'POST',
+          body: coreBody,
+        });
+      } else {
+        throw err;
+      }
     }
 
-    const raw = await apiRequest<Record<string, unknown>>(API_ENDPOINTS.schoolAdmin.staff, {
-      method: 'POST',
-      body,
-    });
     const staffObj = (
       raw.staff && typeof raw.staff === 'object' ? raw.staff : raw
     ) as StaffMemberItem;
@@ -201,10 +226,15 @@ export const schoolAdminService = {
       (typeof creds.temporaryPassword === 'string' && creds.temporaryPassword) ||
       (typeof creds.initialPassword === 'string' && creds.initialPassword) ||
       (typeof creds.password === 'string' && creds.password) ||
-      (payload.password?.trim() ? payload.password.trim() : undefined);
+      customPassword ||
+      undefined;
 
     const kycMeta = {
       teachingSubject: payload.teachingSubject?.trim() || undefined,
+      assignedClassTeacherClassId: payload.assignedClassTeacherClassId || undefined,
+      assignedClassTeacherLabel: payload.assignedClassTeacherLabel || undefined,
+      subjectClassIds: payload.subjectClassIds,
+      subjectClassLabels: payload.subjectClassLabels,
       aadhaarMasked: maskAadhaar(payload.aadhaarNumber),
       panMasked: maskPan(payload.panNumber),
       documents: payload.documents,
@@ -225,7 +255,7 @@ export const schoolAdminService = {
   async admitStudent(
     payload: AdmitStudentInput & { documentsChecklist?: string[] },
   ): Promise<StudentDirectoryItem> {
-    const body: Record<string, unknown> = {
+    const coreBody: Record<string, unknown> = {
       admissionNumber: payload.admissionNumber,
       rollNumber: payload.rollNumber,
       fullName: payload.fullName,
@@ -236,21 +266,58 @@ export const schoolAdminService = {
       parentEmail: payload.parentEmail,
       createParentLogin: payload.createParentLogin,
     };
-    if (payload.dateOfBirth) body.dateOfBirth = payload.dateOfBirth;
-    if (payload.gender) body.gender = payload.gender;
-    if (payload.aadhaarNumber?.trim()) {
-      body.aadhaarNumber = payload.aadhaarNumber.replace(/\D/g, '');
-    }
-    if (payload.address?.trim()) body.address = payload.address.trim();
-    if (payload.studentEmail?.trim()) body.studentEmail = payload.studentEmail.trim();
-    if (payload.createStudentLogin) body.createStudentLogin = true;
-    if (payload.studentPassword?.trim()) body.studentPassword = payload.studentPassword.trim();
-    if (payload.parentPassword?.trim()) body.parentPassword = payload.parentPassword.trim();
+    const extendedBody: Record<string, unknown> = { ...coreBody };
+    let hasExtraFields = false;
 
-    const raw = await apiRequest<Record<string, unknown>>(API_ENDPOINTS.schoolAdmin.students, {
-      method: 'POST',
-      body,
-    });
+    if (payload.dateOfBirth) {
+      extendedBody.dateOfBirth = payload.dateOfBirth;
+      hasExtraFields = true;
+    }
+    if (payload.gender) {
+      extendedBody.gender = payload.gender;
+      hasExtraFields = true;
+    }
+    if (payload.aadhaarNumber?.trim()) {
+      extendedBody.aadhaarNumber = payload.aadhaarNumber.replace(/\D/g, '');
+      hasExtraFields = true;
+    }
+    if (payload.address?.trim()) {
+      extendedBody.address = payload.address.trim();
+      hasExtraFields = true;
+    }
+    if (payload.studentEmail?.trim()) {
+      extendedBody.studentEmail = payload.studentEmail.trim();
+      hasExtraFields = true;
+    }
+    if (payload.createStudentLogin) {
+      extendedBody.createStudentLogin = true;
+      hasExtraFields = true;
+    }
+    if (payload.studentPassword?.trim()) {
+      extendedBody.studentPassword = payload.studentPassword.trim();
+      hasExtraFields = true;
+    }
+    if (payload.parentPassword?.trim()) {
+      extendedBody.parentPassword = payload.parentPassword.trim();
+      hasExtraFields = true;
+    }
+
+    let raw: Record<string, unknown>;
+    try {
+      raw = await apiRequest<Record<string, unknown>>(API_ENDPOINTS.schoolAdmin.students, {
+        method: 'POST',
+        body: extendedBody,
+      });
+    } catch (err) {
+      if (hasExtraFields && err instanceof ApiError && err.status === 400) {
+        raw = await apiRequest<Record<string, unknown>>(API_ENDPOINTS.schoolAdmin.students, {
+          method: 'POST',
+          body: coreBody,
+        });
+      } else {
+        throw err;
+      }
+    }
     const studentObj = (
       raw.student && typeof raw.student === 'object' ? raw.student : raw
     ) as StudentDirectoryItem;
