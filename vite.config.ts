@@ -15,13 +15,13 @@ export default defineConfig(({ mode }) => {
       tailwindcss(),
       VitePWA({
         registerType: 'autoUpdate',
-        includeAssets: ['pwa-icon.svg', 'pwa-icon-maskable.svg'],
+        includeAssets: ['pwa-icon.svg', 'pwa-icon-maskable.svg', 'campus.webp', 'login-campus-hd.webp'],
         manifest: {
           name: appName,
           short_name: 'SchoolERP',
           description: 'Multi-Tenant Smart School Management SaaS & Adaptive Learning Portal',
-          theme_color: '#0f766e',
-          background_color: '#f8faf8',
+          theme_color: '#10483f',
+          background_color: '#f6f8f7',
           display: 'standalone',
           orientation: 'portrait-primary',
           start_url: '/',

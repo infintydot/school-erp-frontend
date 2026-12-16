@@ -1,6 +1,7 @@
 import { apiRequest } from '@/api/client';
 import { API_ENDPOINTS } from '@/api/endpoints';
 import {
+  isValidSubAdminGrant,
   USER_ROLES,
   type AuthUser,
   type TenantFeatures,
@@ -19,17 +20,23 @@ function normalizeAuthUser(raw: unknown): AuthUser {
     data.user && typeof data.user === 'object' ? data.user : data
   ) as Record<string, unknown>;
 
-  const primaryRole = isUserRole(userObj.primaryRole)
-    ? userObj.primaryRole
-    : isUserRole(userObj.role)
-      ? userObj.role
-      : 'STUDENT';
+  const primaryRole = userObj.primaryRole ?? userObj.role;
+  if (!isUserRole(primaryRole)) {
+    throw new Error('A school account is required.');
+  }
 
   const secondaryRaw = Array.isArray(userObj.secondaryRoles) ? userObj.secondaryRoles : [];
   const secondaryRoles = secondaryRaw.filter(isUserRole);
 
   const effectiveRaw = Array.isArray(userObj.effectiveRoles) ? userObj.effectiveRoles : [];
   const effectiveSet = new Set<UserRole>([primaryRole, ...secondaryRoles, ...effectiveRaw.filter(isUserRole)]);
+
+  const deptRaw = Array.isArray(userObj.departmentPermissions)
+    ? userObj.departmentPermissions
+    : Array.isArray(data.departmentPermissions)
+      ? data.departmentPermissions
+      : [];
+  const departmentPermissions = deptRaw.filter(isValidSubAdminGrant);
 
   const tenantObj =
     data.tenant && typeof data.tenant === 'object'
@@ -55,6 +62,7 @@ function normalizeAuthUser(raw: unknown): AuthUser {
     primaryRole,
     secondaryRoles,
     effectiveRoles: Array.from(effectiveSet),
+    departmentPermissions,
     permissions: Array.isArray(data.permissions)
       ? data.permissions.map(String)
       : Array.isArray(userObj.permissions)
@@ -64,6 +72,7 @@ function normalizeAuthUser(raw: unknown): AuthUser {
     staffId: typeof userObj.staffId === 'string' ? userObj.staffId : null,
     studentId: typeof userObj.studentId === 'string' ? userObj.studentId : null,
     assignedClassId: typeof userObj.assignedClassId === 'string' ? userObj.assignedClassId : null,
+    assignedClassName: typeof userObj.assignedClassName === 'string' ? userObj.assignedClassName : null,
   };
 }
 

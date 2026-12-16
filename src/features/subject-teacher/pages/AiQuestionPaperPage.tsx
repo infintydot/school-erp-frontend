@@ -3,7 +3,6 @@ import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { Printer, Sparkles } from 'lucide-react';
 import { useToast } from '@/app/providers/ToastContext';
-import { AlertBanner } from '@/shared/components/ui/AlertBanner';
 import { Badge } from '@/shared/components/ui/Badge';
 import { Button } from '@/shared/components/ui/Button';
 import { Card, CardContent, CardHeader } from '@/shared/components/ui/Card';
@@ -38,7 +37,7 @@ export function AiQuestionPaperPage() {
     setActivePaper(paper);
     toast({
       title: 'Question Paper Generated',
-      description: 'Saved to your Question Bank (local adapter — TODO: wire backend endpoint).',
+      description: 'Saved to your Question Bank.',
       variant: 'success',
     });
   };
@@ -46,14 +45,10 @@ export function AiQuestionPaperPage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        title="AI Question Paper Generator"
-        subtitle="Select subject, chapters, and difficulty level to generate formatted test papers and save to your Question Bank."
-        badge={<Badge tone="indigo">AI Enabled</Badge>}
-      />
-
-      <AlertBanner
-        variant="info"
-        message="This module uses a typed local adapter (// TODO: wire backend endpoint POST /api/v1/teachers/question-papers/generate) until exposed in openapi.json."
+        eyebrow="Instruction"
+        title="Question Paper Studio"
+        subtitle="Select subject, chapters, and difficulty level to generate formatted assessment papers."
+        badge={<Badge tone="teal">Question Bank</Badge>}
       />
 
       <div className="grid gap-6 lg:grid-cols-12">

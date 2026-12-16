@@ -18,10 +18,17 @@ export function AlertBanner({
   className?: string;
 }) {
   const styles: Record<AlertVariant, string> = {
-    error: 'border-rose-200 bg-rose-50/90 text-rose-900',
-    success: 'border-emerald-200 bg-emerald-50/90 text-emerald-900',
-    warning: 'border-amber-200 bg-amber-50/90 text-amber-900',
-    info: 'border-teal-200 bg-teal-50/70 text-teal-950',
+    error: 'border-rose-200/90 bg-rose-50/70 text-rose-900',
+    success: 'border-emerald-200/90 bg-emerald-50/70 text-emerald-950',
+    warning: 'border-amber-200/90 bg-amber-50/70 text-amber-950',
+    info: 'border-[#B2DFD1] bg-brand-50 text-brand-900',
+  };
+
+  const iconTone: Record<AlertVariant, string> = {
+    error: 'text-rose-600',
+    success: 'text-emerald-600',
+    warning: 'text-amber-600',
+    info: 'text-brand-700',
   };
 
   const Icon =
@@ -37,16 +44,16 @@ export function AlertBanner({
     <div
       role={variant === 'error' ? 'alert' : 'status'}
       className={cn(
-        'flex items-start justify-between gap-3 rounded-xl border px-4 py-3 text-sm',
+        'flex items-start justify-between gap-3 rounded-lg border px-3.5 py-2.5 text-sm',
         styles[variant],
         className,
       )}
     >
       <div className="flex items-start gap-2.5">
-        <Icon className="mt-0.5 h-4 w-4 shrink-0" />
+        <Icon className={cn('mt-0.5 h-4 w-4 shrink-0', iconTone[variant])} />
         <div>
-          {title ? <p className="font-semibold">{title}</p> : null}
-          <p className={cn('text-xs leading-relaxed', title ? 'mt-0.5 opacity-90' : 'text-sm')}>
+          {title ? <p className="text-[13px] font-semibold">{title}</p> : null}
+          <p className={cn('text-xs leading-relaxed', title ? 'mt-0.5 opacity-90' : 'text-[13px]')}>
             {message}
           </p>
         </div>

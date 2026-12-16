@@ -1,7 +1,9 @@
 import { useEffect, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
-import { MessageSquare, Send } from 'lucide-react';
+import { MessageSquare, Send, Trash2 } from 'lucide-react';
+import { getSafeErrorMessage } from '@/api/errors';
+import { useAuth } from '@/app/providers/AuthContext';
 import { useToast } from '@/app/providers/ToastContext';
 import { useClasses } from '@/features/school-admin/hooks/useSchoolAdmin';
 import { AlertBanner } from '@/shared/components/ui/AlertBanner';
@@ -12,13 +14,19 @@ import { PageHeader } from '@/shared/components/ui/DataDisplay';
 import { FieldWrapper, Input, SelectInput, Textarea } from '@/shared/components/ui/FormControls';
 import { formatDateTime } from '@/shared/lib/formatters';
 import { applyApiErrorsToForm } from '@/shared/lib/validation';
-import { useBroadcastHistory, useSendBroadcast } from '../hooks/useClassTeacher';
+import {
+  useBroadcastHistory,
+  useDeleteBroadcast,
+  useSendBroadcast,
+} from '../hooks/useClassTeacher';
 import { parentBroadcastSchema, type ParentBroadcastInput } from '../schemas/classTeacherSchemas';
 
 export function BroadcastsPage() {
+  const { user } = useAuth();
   const { toast } = useToast();
   const classes = useClasses();
   const sendBroadcast = useSendBroadcast();
+  const deleteBroadcast = useDeleteBroadcast();
   const [formErr, setFormErr] = useState<string | null>(null);
 
   const form = useForm<ParentBroadcastInput>({
@@ -32,14 +40,15 @@ export function BroadcastsPage() {
   });
 
   const watchedClassId = form.watch('classId');
-  const activeClassId = watchedClassId || classes.data?.[0]?.id || null;
+  const activeClassId = watchedClassId || user?.assignedClassId || classes.data?.[0]?.id || null;
   const history = useBroadcastHistory(activeClassId);
 
   useEffect(() => {
-    if (!form.getValues('classId') && classes.data?.[0]?.id) {
-      form.setValue('classId', classes.data[0].id);
+    const preferred = user?.assignedClassId || classes.data?.[0]?.id;
+    if (!form.getValues('classId') && preferred) {
+      form.setValue('classId', preferred);
     }
-  }, [classes.data, form]);
+  }, [classes.data, form, user?.assignedClassId]);
 
   const onSubmit = async (vals: ParentBroadcastInput) => {
     setFormErr(null);
@@ -111,9 +120,33 @@ export function BroadcastsPage() {
             ) : (
               (history.data ?? []).map((b) => (
                 <div key={b.id} className="px-5 py-3.5">
-                  <div className="flex items-center justify-between">
+                  <div className="flex items-center justify-between gap-2">
                     <p className="text-sm font-semibold text-slate-900">{b.title}</p>
-                    <Badge tone="teal">{b.category.replace('_', ' ')}</Badge>
+                    <div className="flex items-center gap-1.5">
+                      <Badge tone="teal">{b.category.replace('_', ' ')}</Badge>
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        aria-label={`Delete broadcast ${b.title}`}
+                        onClick={async () => {
+                          try {
+                            await deleteBroadcast.mutateAsync({
+                              id: b.id,
+                              classId: activeClassId ?? undefined,
+                            });
+                            toast({ title: 'Broadcast Deleted', variant: 'success' });
+                          } catch (err) {
+                            toast({
+                              title: 'Delete Failed',
+                              description: getSafeErrorMessage(err),
+                              variant: 'error',
+                            });
+                          }
+                        }}
+                      >
+                        <Trash2 className="h-3.5 w-3.5 text-rose-600" />
+                      </Button>
+                    </div>
                   </div>
                   <p className="mt-1 text-xs text-slate-600">{b.message}</p>
                   <p className="mt-1 text-[11px] text-slate-400">{formatDateTime(b.sentAt)}</p>

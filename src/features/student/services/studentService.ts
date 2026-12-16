@@ -7,7 +7,6 @@ import type {
   StudentDashboardDTO,
   StudentDoubtItem,
   StudentExamProgressItem,
-  StudentHomeworkItem,
   StudentLibraryResponse,
 } from '../types/studentTypes';
 
@@ -87,38 +86,6 @@ export const studentService = {
       staffDirectory,
       timetable,
     };
-  },
-
-  async listHomework(): Promise<StudentHomeworkItem[]> {
-    const raw = await apiRequest<unknown>(API_ENDPOINTS.student.homework);
-    const list = extractList<Record<string, unknown>>(raw, ['items', 'homework']);
-    return list.map((hw) => {
-      const subStatus = String(hw.submissionStatus ?? hw.status ?? 'pending');
-      const isSubmitted =
-        subStatus === 'submitted' || subStatus === 'late' || subStatus === 'reviewed';
-      const status: StudentHomeworkItem['status'] = isSubmitted
-        ? 'submitted'
-        : Boolean(hw.isOverdue) || subStatus === 'overdue'
-          ? 'overdue'
-          : 'pending';
-      return {
-        id: String(hw.id ?? ''),
-        subjectName: String(hw.subjectName ?? 'Subject'),
-        title: String(hw.title ?? ''),
-        description: String(hw.description ?? ''),
-        dueDate: String(hw.dueDate ?? ''),
-        status,
-      };
-    });
-  },
-
-  async markHomeworkSubmitted(id: string): Promise<void> {
-    await apiRequest<unknown>(API_ENDPOINTS.student.homeworkSubmit(id), {
-      method: 'POST',
-      body: {
-        submissionText: 'Completed and submitted via Student Portal.',
-      },
-    });
   },
 
   async getProgress(): Promise<StudentExamProgressItem[]> {

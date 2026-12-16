@@ -42,18 +42,6 @@ export function useSyllabusList(classId: string | null, subjectId: string | null
   });
 }
 
-export function useAssignHomework() {
-  return useMutation({
-    mutationFn: (payload: {
-      classId: string;
-      subjectId: string;
-      title: string;
-      description: string;
-      dueDate: string;
-    }) => subjectTeacherService.createHomework(payload),
-  });
-}
-
 export function useQuestionBank() {
   return useQuery({
     queryKey: subjectTeacherKeys.questionBank,
@@ -65,6 +53,14 @@ export function useCreateExam() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (p: CreateExamInput) => subjectTeacherService.createExam(p),
+    onSuccess: () => void qc.invalidateQueries({ queryKey: subjectTeacherKeys.exams }),
+  });
+}
+
+export function useDeleteExam() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (examId: string) => subjectTeacherService.deleteExam(examId),
     onSuccess: () => void qc.invalidateQueries({ queryKey: subjectTeacherKeys.exams }),
   });
 }
@@ -98,6 +94,14 @@ export function useToggleSyllabusStatus() {
   return useMutation({
     mutationFn: ({ id, status }: { id: string; status: SyllabusChapterItem['status'] }) =>
       subjectTeacherService.toggleSyllabusStatus(id, status),
+    onSuccess: () => void qc.invalidateQueries({ queryKey: subjectTeacherKeys.syllabusRoot }),
+  });
+}
+
+export function useDeleteSyllabusChapter() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => subjectTeacherService.deleteSyllabusChapter(id),
     onSuccess: () => void qc.invalidateQueries({ queryKey: subjectTeacherKeys.syllabusRoot }),
   });
 }

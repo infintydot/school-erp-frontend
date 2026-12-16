@@ -14,7 +14,6 @@ export const loginSchema = z.object({
       (val) => !val || /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/i.test(val),
       'School slug may only contain letters, numbers, and hyphens',
     ),
-  isPlatformOwner: z.boolean().optional(),
 });
 
 export type LoginInput = z.infer<typeof loginSchema>;

@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
-import { BookOpen, CheckCircle2, Plus } from 'lucide-react';
+import { BookOpen, CheckCircle2, Plus, Trash2 } from 'lucide-react';
 import { useToast } from '@/app/providers/ToastContext';
 import { getSafeErrorMessage } from '@/api/errors';
 import { useAcademicYears, useClasses, useSubjects } from '@/features/school-admin/hooks/useSchoolAdmin';
@@ -15,6 +15,7 @@ import { formatDateShort } from '@/shared/lib/formatters';
 import { applyApiErrorsToForm } from '@/shared/lib/validation';
 import {
   useAddSyllabusChapter,
+  useDeleteSyllabusChapter,
   useSyllabusList,
   useToggleSyllabusStatus,
 } from '../hooks/useSubjectTeacher';
@@ -27,6 +28,7 @@ export function SyllabusTrackerPage() {
   const subjects = useSubjects();
   const addChapter = useAddSyllabusChapter();
   const toggleStatus = useToggleSyllabusStatus();
+  const deleteChapter = useDeleteSyllabusChapter();
   const [formErr, setFormErr] = useState<string | null>(null);
 
   const form = useForm<SyllabusChapterInput>({
@@ -171,19 +173,40 @@ export function SyllabusTrackerPage() {
                       {ch.subjectName ?? 'Subject'} • Target: {formatDateShort(ch.targetDate)}
                     </p>
                   </div>
-                  <Button
-                    size="sm"
-                    variant={ch.status === 'completed' ? 'secondary' : 'outline'}
-                    onClick={() =>
-                      void toggleStatus.mutateAsync({
-                        id: ch.id,
-                        status: ch.status === 'completed' ? 'pending' : 'completed',
-                      })
-                    }
-                  >
-                    <CheckCircle2 className="h-3.5 w-3.5" />
-                    {ch.status === 'completed' ? 'Completed' : 'Mark Done'}
-                  </Button>
+                  <div className="flex items-center gap-1.5">
+                    <Button
+                      size="sm"
+                      variant={ch.status === 'completed' ? 'secondary' : 'outline'}
+                      onClick={() =>
+                        void toggleStatus.mutateAsync({
+                          id: ch.id,
+                          status: ch.status === 'completed' ? 'pending' : 'completed',
+                        })
+                      }
+                    >
+                      <CheckCircle2 className="h-3.5 w-3.5" />
+                      {ch.status === 'completed' ? 'Completed' : 'Mark Done'}
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      aria-label={`Delete chapter ${ch.title}`}
+                      onClick={async () => {
+                        try {
+                          await deleteChapter.mutateAsync(ch.id);
+                          toast({ title: 'Chapter Deleted', description: ch.title, variant: 'success' });
+                        } catch (err) {
+                          toast({
+                            title: 'Delete Failed',
+                            description: getSafeErrorMessage(err),
+                            variant: 'error',
+                          });
+                        }
+                      }}
+                    >
+                      <Trash2 className="h-3.5 w-3.5 text-rose-600" />
+                    </Button>
+                  </div>
                 </div>
               ))}
             </div>

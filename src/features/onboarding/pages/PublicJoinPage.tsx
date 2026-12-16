@@ -126,22 +126,23 @@ export function PublicJoinPage() {
   };
 
   return (
-    <div className="flex min-h-dvh flex-col items-center justify-center bg-[#f8faf8] px-4 py-10">
+    <div className="flex min-h-dvh flex-col items-center justify-center bg-canvas px-4 py-10">
       <div className="mb-6 flex items-center gap-2.5">
-        <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-teal-700 text-white shadow-xs">
-          <GraduationCap className="h-5 w-5" />
+        <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-brand-700 text-white shadow-xs">
+          <GraduationCap className="h-4.5 w-4.5" />
         </div>
         <div>
-          <p className="text-sm font-bold text-slate-900">
+          <p className="text-sm font-semibold text-slate-900">
             {isSubdomainFixed && tenantInfo
               ? tenantInfo.name
               : import.meta.env.VITE_APP_NAME || 'Smart School ERP'}
           </p>
-          <p className="text-xs text-slate-500">Self-Service School Onboarding</p>
+          <p className="text-xs text-slate-500">School Registration Portal</p>
         </div>
       </div>
 
-      <div className="w-full max-w-xl rounded-2xl border border-slate-200/90 bg-white p-6 shadow-sm sm:p-8">
+      <div className="w-full max-w-xl overflow-hidden rounded-2xl border border-hairline bg-white p-6 shadow-panel sm:p-8">
+        <img src="/campus.webp" alt="" className="-mx-6 -mt-6 mb-6 h-28 w-[calc(100%+3rem)] max-w-none object-cover object-[50%_30%] sm:-mx-8 sm:-mt-8 sm:w-[calc(100%+4rem)]" />
         {submittedInfo ? (
           <div className="space-y-4 text-center">
             <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-emerald-50 text-emerald-600">

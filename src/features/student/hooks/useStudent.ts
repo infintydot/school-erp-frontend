@@ -4,7 +4,6 @@ import type { PostDoubtInput } from '../schemas/studentSchemas';
 
 export const studentKeys = {
   dashboard: ['student', 'dashboard'] as const,
-  homework: ['student', 'homework'] as const,
   progress: ['student', 'progress'] as const,
   doubts: ['student', 'doubts'] as const,
   badges: ['student', 'badges'] as const,
@@ -14,9 +13,6 @@ export const studentKeys = {
 
 export function useStudentDashboard() {
   return useQuery({ queryKey: studentKeys.dashboard, queryFn: () => studentService.getDashboard() });
-}
-export function useStudentHomework() {
-  return useQuery({ queryKey: studentKeys.homework, queryFn: () => studentService.listHomework() });
 }
 export function useStudentProgress() {
   return useQuery({ queryKey: studentKeys.progress, queryFn: () => studentService.getProgress() });
@@ -47,13 +43,5 @@ export function usePostStudentDoubt() {
   return useMutation({
     mutationFn: (p: PostDoubtInput) => studentService.postDoubt(p),
     onSuccess: () => void qc.invalidateQueries({ queryKey: studentKeys.doubts }),
-  });
-}
-
-export function useSubmitHomework() {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: (id: string) => studentService.markHomeworkSubmitted(id),
-    onSuccess: () => void qc.invalidateQueries({ queryKey: studentKeys.homework }),
   });
 }

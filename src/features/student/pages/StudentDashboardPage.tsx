@@ -1,20 +1,18 @@
 import { Link } from 'react-router-dom';
-import { Bell, Clock, GraduationCap, Sparkles, UserCheck } from 'lucide-react';
+import { Clock, GraduationCap, Sparkles, UserCheck } from 'lucide-react';
 import { useTenant } from '@/app/providers/TenantContext';
 import { getSafeErrorMessage } from '@/api/errors';
-import { useAnnouncements } from '@/features/school-admin/hooks/useSchoolAdmin';
+import { AnnouncementsFeedCard } from '@/shared/components/AnnouncementsFeedCard';
 import { AlertBanner } from '@/shared/components/ui/AlertBanner';
 import { Badge } from '@/shared/components/ui/Badge';
 import { Button } from '@/shared/components/ui/Button';
 import { Card, CardContent, CardHeader } from '@/shared/components/ui/Card';
 import { PageHeader, SkeletonBlock } from '@/shared/components/ui/DataDisplay';
-import { formatDateTime } from '@/shared/lib/formatters';
 import { useStudentDashboard } from '../hooks/useStudent';
 
 export function StudentDashboardPage() {
   const { hasFeature } = useTenant();
   const dash = useStudentDashboard();
-  const announcements = useAnnouncements();
 
   return (
     <div className="space-y-6">
@@ -29,8 +27,8 @@ export function StudentDashboardPage() {
           hasFeature('ai_smart_notes') ? (
             <Link to="/student/ai-notes">
               <Button>
-                <Sparkles className="h-4 w-4 text-amber-300" />
-                Open ★ AI Smart Notes
+                <Sparkles className="h-4 w-4 text-emerald-200" />
+                AI Smart Notes
               </Button>
             </Link>
           ) : null
@@ -88,21 +86,7 @@ export function StudentDashboardPage() {
             </CardContent>
           </Card>
 
-          <Card>
-            <CardHeader title="School Announcements" action={<Bell className="h-4 w-4 text-teal-700" />} />
-            <CardContent className="divide-y divide-slate-100 p-0">
-              {(announcements.data ?? []).slice(0, 4).map((a) => (
-                <div key={a.id} className="px-5 py-3">
-                  <div className="flex items-center justify-between gap-2">
-                    <p className="truncate text-xs font-semibold text-slate-900">{a.title}</p>
-                    <Badge tone="teal">{a.category}</Badge>
-                  </div>
-                  <p className="mt-1 text-xs text-slate-600">{a.body}</p>
-                  <p className="mt-1 text-[10px] text-slate-400">{formatDateTime(a.createdAt)}</p>
-                </div>
-              ))}
-            </CardContent>
-          </Card>
+          <AnnouncementsFeedCard limit={5} />
         </div>
       </div>
     </div>

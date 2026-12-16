@@ -60,6 +60,12 @@ export const classTeacherService = {
     }));
   },
 
+  async deleteBroadcast(broadcastId: string): Promise<void> {
+    await apiRequest<unknown>(API_ENDPOINTS.teachers.broadcastDetail(broadcastId), {
+      method: 'DELETE',
+    });
+  },
+
   async submitBehavior(payload: BehaviorRatingInput, classId: string): Promise<void> {
     await apiRequest<unknown>(API_ENDPOINTS.teachers.behavior, {
       method: 'POST',
@@ -91,6 +97,12 @@ export const classTeacherService = {
       remarks: String(row.notes ?? row.remarks ?? ''),
       createdAt: String(row.createdAt ?? row.ratedOn ?? new Date().toISOString()),
     }));
+  },
+
+  async deleteBehavior(ratingId: string): Promise<void> {
+    await apiRequest<unknown>(API_ENDPOINTS.teachers.behaviorDetail(ratingId), {
+      method: 'DELETE',
+    });
   },
 
   async listPtaRequests(): Promise<PtaAppointmentItem[]> {

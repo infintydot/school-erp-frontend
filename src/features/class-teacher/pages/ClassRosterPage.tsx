@@ -1,11 +1,20 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { ArrowLeftRight, Link2, ShieldCheck, Users } from 'lucide-react';
+import {
+  ArrowLeftRight,
+  CalendarClock,
+  ClipboardCheck,
+  Link2,
+  MessageSquare,
+  ShieldCheck,
+  Users,
+} from 'lucide-react';
 import { useAuth } from '@/app/providers/AuthContext';
 import { getSafeErrorMessage } from '@/api/errors';
 import { OnboardingHubPanel } from '@/features/onboarding/components/OnboardingHubPanel';
 import { useOnboardingRequests } from '@/features/onboarding/hooks/useOnboarding';
 import { useClasses, useStudentsList } from '@/features/school-admin/hooks/useSchoolAdmin';
+import { AnnouncementsFeedCard } from '@/shared/components/AnnouncementsFeedCard';
 import { AlertBanner } from '@/shared/components/ui/AlertBanner';
 import { Badge } from '@/shared/components/ui/Badge';
 import { Button } from '@/shared/components/ui/Button';
@@ -24,13 +33,24 @@ export function ClassRosterPage() {
     targetType: 'student',
   });
 
-  const [selectedClassId, setSelectedClassId] = useState<string>('');
+  const [selectedClassId, setSelectedClassId] = useState<string | null>(null);
   const [search, setSearch] = useState('');
 
   const canSwitchToSubject = user?.effectiveRoles.includes('SUBJECT_TEACHER');
 
+  const assignedClassObj = (classes.data ?? []).find(
+    (c) =>
+      (user?.assignedClassId && c.id === user.assignedClassId) ||
+      (user?.staffId && c.classTeacherStaffId === user.staffId),
+  );
+  const effectiveClassId =
+    selectedClassId !== null ? selectedClassId : (assignedClassObj?.id ?? user?.assignedClassId ?? '');
+  const assignedClassLabel = assignedClassObj
+    ? `Grade ${assignedClassObj.gradeName} — Section ${assignedClassObj.section}`
+    : user?.assignedClassName ?? null;
+
   const filtered = (students.data ?? []).filter((s) => {
-    if (selectedClassId && s.classId && s.classId !== selectedClassId) return false;
+    if (effectiveClassId && s.classId !== effectiveClassId) return false;
     if (search.trim()) {
       const q = search.toLowerCase();
       return (
@@ -45,31 +65,55 @@ export function ClassRosterPage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        title="My Class Roster"
-        subtitle="Zero-leak student profiles with zero fee visibility for bias-free teaching."
+        eyebrow="Classroom Workspace"
+        title={assignedClassLabel ? `Class Roster — ${assignedClassLabel}` : 'Class Roster'}
+        subtitle="Student profiles, guardian contacts, and onboarding approvals for your assigned class."
         badge={
-          <Badge tone="emerald">
-            <ShieldCheck className="h-3 w-3" /> Fees Strictly Hidden
+          <Badge tone={assignedClassLabel ? 'emerald' : 'amber'}>
+            <ShieldCheck className="h-3 w-3" />{' '}
+            {assignedClassLabel ? `Class In-Charge: ${assignedClassLabel}` : 'No Class Assigned Yet'}
           </Badge>
         }
         actions={
-          canSwitchToSubject ? (
-            <Button
-              variant="secondary"
-              onClick={() => {
-                switchActiveRole('SUBJECT_TEACHER');
-                navigate('/subject-teacher');
-              }}
-            >
-              <ArrowLeftRight className="h-4 w-4" />
-              Switch to Own Subject Module
+          <div className="flex flex-wrap gap-2">
+            <Button variant="outline" onClick={() => navigate('/class-teacher/attendance')}>
+              <ClipboardCheck className="h-4 w-4" />
+              Attendance
             </Button>
-          ) : null
+            <Button variant="outline" onClick={() => navigate('/class-teacher/timetable')}>
+              <CalendarClock className="h-4 w-4" />
+              Timetable
+            </Button>
+            <Button variant="outline" onClick={() => navigate('/class-teacher/broadcasts')}>
+              <MessageSquare className="h-4 w-4" />
+              Broadcast
+            </Button>
+            {canSwitchToSubject ? (
+              <Button
+                variant="secondary"
+                onClick={() => {
+                  switchActiveRole('SUBJECT_TEACHER');
+                  navigate('/subject-teacher');
+                }}
+              >
+                <ArrowLeftRight className="h-4 w-4" />
+                Switch to Subject Mode
+              </Button>
+            ) : null}
+          </div>
         }
       />
 
       {students.error ? (
         <AlertBanner variant="error" message={getSafeErrorMessage(students.error)} />
+      ) : null}
+
+      {!classes.isLoading && !assignedClassLabel ? (
+        <AlertBanner
+          variant="warning"
+          title="No Class Assigned to Your Account Yet"
+          message="Your School Admin or Academic Coordinator assigns each Class Teacher to a class section (Academics → Classes or Directory → Teacher Mapping). Once assigned, your Grade & Section number will appear here automatically."
+        />
       ) : null}
 
       <TabsRoot defaultValue="roster" className="space-y-4">
@@ -89,7 +133,7 @@ export function ClassRosterPage() {
               action={
                 <div className="flex flex-wrap gap-2">
                   <SelectInput
-                    value={selectedClassId}
+                    value={effectiveClassId}
                     onChange={(e) => setSelectedClassId(e.target.value)}
                     className="w-40"
                   >
@@ -154,6 +198,8 @@ export function ClassRosterPage() {
           <OnboardingHubPanel mode="class-teacher" />
         </TabsContent>
       </TabsRoot>
+
+      <AnnouncementsFeedCard limit={4} />
     </div>
   );
 }

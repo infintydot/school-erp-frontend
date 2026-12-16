@@ -1,3 +1,5 @@
+import type { StaffRole } from '@/shared/types/auth';
+
 export type InviteTargetType = 'staff' | 'student';
 export type OnboardingRequestStatus = 'pending' | 'approved' | 'rejected';
 
@@ -49,8 +51,8 @@ export interface BulkStaffRowPayload {
   email: string;
   phone?: string | null;
   designation: string;
-  primaryRole: 'SCHOOL_ADMIN' | 'CLASS_TEACHER' | 'SUBJECT_TEACHER';
-  secondaryRoles?: ('SCHOOL_ADMIN' | 'CLASS_TEACHER' | 'SUBJECT_TEACHER')[];
+  primaryRole: StaffRole;
+  secondaryRoles?: StaffRole[];
   qualification?: string | null;
   createLoginAccount?: boolean;
   initialPassword?: string;

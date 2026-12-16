@@ -43,8 +43,9 @@ export function ProfilePage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        title="My Account & Role Profile"
-        subtitle="Zero-leak authenticated session details, active school workspace, and role permissions."
+        eyebrow="Account Settings"
+        title="Profile & Permissions"
+        subtitle="Authenticated session details, active school workspace, and role access."
         badge={<Badge tone="teal">{getRoleLabel(activeRole)}</Badge>}
         actions={
           <Button
@@ -92,10 +93,15 @@ export function ProfilePage() {
                   <p className="mt-0.5 font-mono font-semibold text-slate-800">{user.staffId}</p>
                 </div>
               ) : null}
-              {user.assignedClassId ? (
+              {user.assignedClassName || user.assignedClassId || activeRole === 'CLASS_TEACHER' ? (
                 <div>
-                  <p className="text-slate-500">Assigned Class ID</p>
-                  <p className="mt-0.5 font-mono font-semibold text-slate-800">{user.assignedClassId}</p>
+                  <p className="text-slate-500">Assigned Class</p>
+                  <p className="mt-0.5 font-semibold text-slate-900">
+                    {user.assignedClassName ??
+                      (user.assignedClassId
+                        ? user.assignedClassId
+                        : 'Not assigned yet (ask Admin / Academic Coordinator)')}
+                  </p>
                 </div>
               ) : null}
             </div>
@@ -126,9 +132,9 @@ export function ProfilePage() {
               <span>
                 {isFeeBlocked
                   ? isTeacher
-                    ? 'Bias-Free Policy Active: Student & school fee records are strictly isolated and hidden from your teacher account.'
-                    : 'Fee modules are strictly hidden for Student accounts.'
-                  : 'HttpOnly Secure Cookie Session — zero tokens stored in browser storage.'}
+                    ? 'Academic Policy Active: Fee records are hidden from faculty accounts for unbiased instruction.'
+                    : 'Fee modules are restricted for this role.'
+                  : 'Your account session is active and protected.'}
               </span>
             </div>
           </CardContent>
@@ -136,19 +142,10 @@ export function ProfilePage() {
 
         <Card className="lg:col-span-6">
           <CardHeader
-            title={activeRole === 'SUPER_ADMIN' ? 'Platform Owner Posture' : 'School Workspace & Modules'}
+            title="School Workspace & Modules"
             action={<Building2 className="h-4 w-4 text-teal-700" />}
           />
           <CardContent className="space-y-4">
-            {activeRole === 'SUPER_ADMIN' ? (
-              <div className="rounded-xl border border-teal-200/80 bg-teal-50/50 p-4 text-xs leading-relaxed text-teal-950">
-                <p className="font-semibold">Global SaaS Owner Account</p>
-                <p className="mt-1">
-                  You manage cross-tenant school onboarding, schema provisioning, subscription
-                  billing, per-school feature toggles, and global security audit logs.
-                </p>
-              </div>
-            ) : (
               <>
                 <div className="flex items-center justify-between rounded-xl border border-slate-200/80 bg-slate-50/70 p-4">
                   <div>
@@ -181,7 +178,6 @@ export function ProfilePage() {
                   </div>
                 </div>
               </>
-            )}
           </CardContent>
         </Card>
       </div>

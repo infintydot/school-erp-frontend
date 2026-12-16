@@ -28,8 +28,9 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
   render(): ReactNode {
     if (this.state.hasError) {
       return (
-        <div className="flex min-h-dvh items-center justify-center bg-[#f8faf8] p-6">
-          <div className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-8 text-center shadow-sm">
+        <div className="flex min-h-dvh items-center justify-center bg-canvas p-6">
+          <div className="w-full max-w-md overflow-hidden rounded-2xl border border-hairline bg-white p-8 text-center shadow-panel">
+            <img src="/campus.webp" alt="" className="-mx-8 -mt-8 mb-6 h-28 w-[calc(100%+4rem)] max-w-none object-cover object-[50%_30%]" />
             <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-full bg-amber-50 text-amber-600">
               <AlertTriangle className="h-6 w-6" />
             </div>

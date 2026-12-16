@@ -2,7 +2,8 @@ import { useEffect, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useNavigate } from 'react-router-dom';
-import { FileSpreadsheet, Plus, Send, ShieldCheck } from 'lucide-react';
+import { Calendar, FileSpreadsheet, List, Plus, ShieldCheck, Trash2 } from 'lucide-react';
+import { ScheduleCalendar } from '@/shared/components/ui/ScheduleCalendar';
 import { useToast } from '@/app/providers/ToastContext';
 import { getSafeErrorMessage } from '@/api/errors';
 import {
@@ -11,15 +12,20 @@ import {
   useStudentsList,
   useSubjects,
 } from '@/features/school-admin/hooks/useSchoolAdmin';
+import { AnnouncementsFeedCard } from '@/shared/components/AnnouncementsFeedCard';
 import { AlertBanner } from '@/shared/components/ui/AlertBanner';
 import { Badge } from '@/shared/components/ui/Badge';
 import { Button } from '@/shared/components/ui/Button';
 import { Card, CardContent, CardHeader } from '@/shared/components/ui/Card';
 import { PageHeader } from '@/shared/components/ui/DataDisplay';
-import { FieldWrapper, Input, SelectInput, Textarea } from '@/shared/components/ui/FormControls';
+import { FieldWrapper, Input, SelectInput } from '@/shared/components/ui/FormControls';
 import { formatDateShort } from '@/shared/lib/formatters';
 import { applyApiErrorsToForm } from '@/shared/lib/validation';
-import { useAssignHomework, useCreateExam, useCreatedExams } from '../hooks/useSubjectTeacher';
+import {
+  useCreateExam,
+  useCreatedExams,
+  useDeleteExam,
+} from '../hooks/useSubjectTeacher';
 import { createExamSchema, type CreateExamInput } from '../schemas/subjectTeacherSchemas';
 
 export function SubjectExamsPage() {
@@ -31,18 +37,12 @@ export function SubjectExamsPage() {
   const students = useStudentsList();
   const exams = useCreatedExams();
   const createExam = useCreateExam();
-  const assignHomework = useAssignHomework();
+  const deleteExam = useDeleteExam();
   const [formErr, setFormErr] = useState<string | null>(null);
-  const [hwClassId, setHwClassId] = useState('');
-  const [hwSubjectId, setHwSubjectId] = useState('');
-  const [hwTitle, setHwTitle] = useState('');
-  const [hwDueDate, setHwDueDate] = useState(new Date().toISOString().slice(0, 10));
-  const [hwDesc, setHwDesc] = useState('');
-  const [hwErr, setHwErr] = useState<string | null>(null);
-  const [hwPostedList, setHwPostedList] = useState<
-    { id: string; title: string; dueDate: string; desc: string }[]
-  >([]);
-
+  const [examViewMode, setExamViewMode] = useState<'list' | 'calendar'>('calendar');
+  const [selectedExamCalDate, setSelectedExamCalDate] = useState<string | null>(
+    new Date().toISOString().slice(0, 10),
+  );
   const form = useForm<CreateExamInput>({
     resolver: zodResolver(createExamSchema),
     defaultValues: {
@@ -81,11 +81,12 @@ export function SubjectExamsPage() {
   return (
     <div className="space-y-6">
       <PageHeader
+        eyebrow="Subject Instruction"
         title="Assigned Classes & Exams"
-        subtitle="Create Daily, Monthly, Quarterly, or Half-Yearly exams and open Excel-style bulk marks entry."
+        subtitle="Schedule subject assessments, enter marks, and run performance grouping."
         badge={
           <Badge tone="emerald">
-            <ShieldCheck className="h-3 w-3" /> Fees Strictly Hidden
+            <ShieldCheck className="h-3 w-3" /> Academic View
           </Badge>
         }
       />
@@ -164,9 +165,86 @@ export function SubjectExamsPage() {
           <CardHeader
             title="Created Exams & Subject Roster"
             description="Select an exam to enter marks and run Smart Bucketing (<40 / 40–89 / 90+)."
+            action={
+              <div className="inline-flex rounded-lg border border-slate-200 bg-slate-50 p-0.5">
+                <button
+                  type="button"
+                  onClick={() => setExamViewMode('list')}
+                  className={`inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium transition ${
+                    examViewMode === 'list' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-600'
+                  }`}
+                >
+                  <List className="h-3.5 w-3.5" /> List
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setExamViewMode('calendar')}
+                  className={`inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium transition ${
+                    examViewMode === 'calendar' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-600'
+                  }`}
+                >
+                  <Calendar className="h-3.5 w-3.5" /> Calendar
+                </button>
+              </div>
+            }
           />
           <CardContent className="space-y-4">
-            {(exams.data ?? []).length === 0 ? (
+            {examViewMode === 'calendar' ? (
+              <div className="space-y-3">
+                <ScheduleCalendar
+                  selectedDate={selectedExamCalDate}
+                  onSelectDate={(iso) => {
+                    setSelectedExamCalDate(iso);
+                    form.setValue('examDate', iso);
+                  }}
+                  getEventsForDate={(isoDate) =>
+                    (exams.data ?? [])
+                      .filter((ex) => ex.examDate === isoDate)
+                      .map((ex) => ({
+                        id: ex.id,
+                        title: ex.title,
+                        subtitle: `Max ${ex.maxMarks}`,
+                        tone: 'indigo' as const,
+                      }))
+                  }
+                />
+                {selectedExamCalDate ? (
+                  <div className="divide-y divide-slate-100 rounded-xl border border-slate-200/80">
+                    <div className="flex items-center justify-between bg-slate-50 px-4 py-2 text-xs font-bold text-slate-700">
+                      <span>Exams on {formatDateShort(selectedExamCalDate)}</span>
+                      <span>
+                        {(exams.data ?? []).filter((e) => e.examDate === selectedExamCalDate).length} exam(s)
+                      </span>
+                    </div>
+                    {(exams.data ?? []).filter((e) => e.examDate === selectedExamCalDate).length === 0 ? (
+                      <p className="p-4 text-center text-xs text-slate-500">
+                        No exams scheduled on {formatDateShort(selectedExamCalDate)}.
+                      </p>
+                    ) : (
+                      (exams.data ?? [])
+                        .filter((e) => e.examDate === selectedExamCalDate)
+                        .map((e) => (
+                          <div key={e.id} className="flex items-center justify-between gap-3 px-4 py-3">
+                            <div>
+                              <p className="text-sm font-semibold text-slate-900">{e.title}</p>
+                              <p className="text-xs text-slate-500 capitalize">
+                                {e.examType.replace('_', ' ')} • Max {e.maxMarks} • {formatDateShort(e.examDate)}
+                              </p>
+                            </div>
+                            <Button
+                              size="sm"
+                              variant="secondary"
+                              onClick={() => navigate(`/subject-teacher/marks?examId=${encodeURIComponent(e.id)}`)}
+                            >
+                              Enter Marks
+                            </Button>
+                          </div>
+                        ))
+                    )}
+                  </div>
+                ) : null}
+              </div>
+            ) : (exams.data ?? []).length === 0 ? (
               <p className="rounded-xl bg-slate-50 p-4 text-center text-xs text-slate-500">
                 Create an exam on the left, or open Marks &amp; Buckets directly with an exam UUID.
               </p>
@@ -180,13 +258,34 @@ export function SubjectExamsPage() {
                         {e.examType.replace('_', ' ')} • Max {e.maxMarks} • {formatDateShort(e.examDate)}
                       </p>
                     </div>
-                    <Button
-                      size="sm"
-                      variant="secondary"
-                      onClick={() => navigate(`/subject-teacher/marks?examId=${encodeURIComponent(e.id)}`)}
-                    >
-                      Enter Marks
-                    </Button>
+                    <div className="flex items-center gap-1.5">
+                      <Button
+                        size="sm"
+                        variant="secondary"
+                        onClick={() => navigate(`/subject-teacher/marks?examId=${encodeURIComponent(e.id)}`)}
+                      >
+                        Enter Marks
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        aria-label={`Delete exam ${e.title}`}
+                        onClick={async () => {
+                          try {
+                            await deleteExam.mutateAsync(e.id);
+                            toast({ title: 'Exam Deleted', description: e.title, variant: 'success' });
+                          } catch (err) {
+                            toast({
+                              title: 'Delete Failed',
+                              description: getSafeErrorMessage(err),
+                              variant: 'error',
+                            });
+                          }
+                        }}
+                      >
+                        <Trash2 className="h-3.5 w-3.5 text-rose-600" />
+                      </Button>
+                    </div>
                   </div>
                 ))}
               </div>
@@ -208,127 +307,7 @@ export function SubjectExamsPage() {
         </Card>
       </div>
 
-      {/* Assign Homework */}
-      <Card>
-        <CardHeader
-          title="Assign Subject Homework"
-          description="Publish daily homework directly to the Student Portal feed."
-        />
-        <CardContent className="grid gap-4 lg:grid-cols-12">
-          <div className="space-y-3 lg:col-span-5">
-            {hwErr ? <AlertBanner variant="error" message={hwErr} /> : null}
-            <div className="grid grid-cols-2 gap-3">
-              <FieldWrapper label="Class" required>
-                <SelectInput value={hwClassId} onChange={(e) => setHwClassId(e.target.value)}>
-                  <option value="">Select class</option>
-                  {(classes.data ?? []).map((c) => (
-                    <option key={c.id} value={c.id}>
-                      Grade {c.gradeName}-{c.section}
-                    </option>
-                  ))}
-                </SelectInput>
-              </FieldWrapper>
-              <FieldWrapper label="Subject" required>
-                <SelectInput value={hwSubjectId} onChange={(e) => setHwSubjectId(e.target.value)}>
-                  <option value="">Select subject</option>
-                  {(subjects.data ?? []).map((s) => (
-                    <option key={s.id} value={s.id}>
-                      {s.name}
-                    </option>
-                  ))}
-                </SelectInput>
-              </FieldWrapper>
-            </div>
-            <div className="grid grid-cols-2 gap-3">
-              <FieldWrapper label="Homework Title" required>
-                <Input
-                  value={hwTitle}
-                  onChange={(e) => setHwTitle(e.target.value)}
-                  placeholder="Exercise 4.2 Q1–Q10"
-                />
-              </FieldWrapper>
-              <FieldWrapper label="Due Date" required>
-                <Input
-                  type="date"
-                  value={hwDueDate}
-                  onChange={(e) => setHwDueDate(e.target.value)}
-                />
-              </FieldWrapper>
-            </div>
-            <FieldWrapper label="Instructions" required>
-              <Textarea
-                value={hwDesc}
-                onChange={(e) => setHwDesc(e.target.value)}
-                placeholder="Solve all quadratic equation word problems in homework notebook..."
-              />
-            </FieldWrapper>
-            <Button
-              type="button"
-              isLoading={assignHomework.isPending}
-              onClick={async () => {
-                setHwErr(null);
-                const effectiveClass = hwClassId || classes.data?.[0]?.id || '';
-                const effectiveSubject = hwSubjectId || subjects.data?.[0]?.id || '';
-                if (!effectiveClass || !effectiveSubject) {
-                  setHwErr('Select both class and subject.');
-                  return;
-                }
-                if (hwTitle.trim().length < 3 || hwDesc.trim().length < 5) {
-                  setHwErr('Enter a title (min 3 chars) and instructions (min 5 chars).');
-                  return;
-                }
-                try {
-                  const created = await assignHomework.mutateAsync({
-                    classId: effectiveClass,
-                    subjectId: effectiveSubject,
-                    title: hwTitle.trim(),
-                    description: hwDesc.trim(),
-                    dueDate: hwDueDate,
-                  });
-                  setHwPostedList((prev) => [
-                    {
-                      id: created.id,
-                      title: created.title,
-                      dueDate: created.dueDate,
-                      desc: created.description,
-                    },
-                    ...prev,
-                  ]);
-                  toast({
-                    title: 'Homework Assigned',
-                    description: `${hwTitle.trim()} published to Student Portal.`,
-                    variant: 'success',
-                  });
-                  setHwTitle('');
-                  setHwDesc('');
-                } catch (err) {
-                  setHwErr(getSafeErrorMessage(err));
-                }
-              }}
-            >
-              <Send className="h-3.5 w-3.5" /> Assign Homework
-            </Button>
-          </div>
-          <div className="space-y-2 lg:col-span-7">
-            <p className="text-xs font-semibold text-slate-600">Published Homework (Session)</p>
-            {hwPostedList.length === 0 ? (
-              <p className="rounded-xl bg-slate-50 p-4 text-xs text-slate-500">
-                No homework assigned in this session yet.
-              </p>
-            ) : (
-              hwPostedList.map((hw) => (
-                <div key={hw.id} className="rounded-xl border border-slate-200/80 p-3 text-xs">
-                  <div className="flex items-center justify-between">
-                    <strong className="text-slate-900">{hw.title}</strong>
-                    <Badge tone="teal">Due {formatDateShort(hw.dueDate)}</Badge>
-                  </div>
-                  {hw.desc ? <p className="mt-1 text-slate-600">{hw.desc}</p> : null}
-                </div>
-              ))
-            )}
-          </div>
-        </CardContent>
-      </Card>
+      <AnnouncementsFeedCard limit={4} />
     </div>
   );
 }

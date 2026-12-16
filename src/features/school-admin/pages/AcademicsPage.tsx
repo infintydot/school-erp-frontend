@@ -1,24 +1,36 @@
 import { useEffect, useState } from 'react';
 import { useForm } from 'react-hook-form';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { zodResolver } from '@hookform/resolvers/zod';
-import { BookOpen, Calendar, GraduationCap, Plus } from 'lucide-react';
-import { useToast } from '@/app/providers/ToastContext';
+import { BookOpen, Calendar, CalendarClock, GraduationCap, Plus, Trash2 } from 'lucide-react';
 import { getSafeErrorMessage } from '@/api/errors';
+import { useAuth } from '@/app/providers/AuthContext';
+import { useToast } from '@/app/providers/ToastContext';
+import { AnnouncementsFeedCard } from '@/shared/components/AnnouncementsFeedCard';
 import { AlertBanner } from '@/shared/components/ui/AlertBanner';
 import { Badge } from '@/shared/components/ui/Badge';
 import { Button } from '@/shared/components/ui/Button';
 import { Card, CardContent, CardHeader } from '@/shared/components/ui/Card';
+import { ConfirmDeleteModal } from '@/shared/components/ui/ConfirmDeleteModal';
 import { PageHeader, SkeletonBlock } from '@/shared/components/ui/DataDisplay';
 import { FieldWrapper, Input, SelectInput } from '@/shared/components/ui/FormControls';
 import { TabsContent, TabsList, TabsRoot, TabsTrigger } from '@/shared/components/ui/Primitives';
 import { formatDateShort } from '@/shared/lib/formatters';
 import { applyApiErrorsToForm } from '@/shared/lib/validation';
+import { canDeleteImportant, hasUserPermission } from '@/shared/types/auth';
+import { TimetableManager } from '../components/TimetableManager';
 import {
   useAcademicYears,
+  useAddTeacherMapping,
   useClasses,
   useCreateAcademicYear,
   useCreateClass,
   useCreateSubject,
+  useDeleteAcademicYear,
+  useDeleteClass,
+  useDeleteSubject,
+  useRemoveClassTeacher,
+  useStaffList,
   useSubjects,
 } from '../hooks/useSchoolAdmin';
 import {
@@ -31,18 +43,48 @@ import {
 } from '../schemas/schoolAdminSchemas';
 
 export function AcademicsPage() {
+  const { user, activeRole } = useAuth();
   const { toast } = useToast();
+  const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const canDelete = canDeleteImportant(user, 'academics');
+
+  const rawTab = searchParams.get('tab');
+  const activeTab: 'years' | 'classes' | 'subjects' | 'timetable' =
+    rawTab === 'classes' || rawTab === 'subjects' || rawTab === 'timetable' ? rawTab : 'years';
+  const handleTabChange = (nextTab: string) => {
+    const next = new URLSearchParams(searchParams);
+    next.set('tab', nextTab);
+    setSearchParams(next, { replace: true });
+  };
+
   const years = useAcademicYears();
   const classes = useClasses();
   const subjects = useSubjects();
+  const staff = useStaffList();
+  const canAssignClassTeacher =
+    hasUserPermission(user, 'school:master:manage') ||
+    hasUserPermission(user, 'school:academics:manage') ||
+    hasUserPermission(user, 'school:teachers:manage');
 
   const createYear = useCreateAcademicYear();
+  const deleteYear = useDeleteAcademicYear();
   const createClass = useCreateClass();
+  const deleteClass = useDeleteClass();
+  const assignClassTeacher = useAddTeacherMapping();
+  const removeClassTeacher = useRemoveClassTeacher();
   const createSubject = useCreateSubject();
+  const deleteSubject = useDeleteSubject();
 
   const [yearError, setYearError] = useState<string | null>(null);
   const [classError, setClassError] = useState<string | null>(null);
   const [subjectError, setSubjectError] = useState<string | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<{
+    kind: 'year' | 'class' | 'subject';
+    id: string;
+    label: string;
+  } | null>(null);
+  const [deleteErr, setDeleteErr] = useState<string | null>(null);
 
   const yearForm = useForm<CreateAcademicYearInput>({
     resolver: zodResolver(createAcademicYearSchema),
@@ -70,7 +112,7 @@ export function AcademicsPage() {
     setYearError(null);
     try {
       await createYear.mutateAsync(vals);
-      toast({ title: 'Academic Year Created', description: vals.name, variant: 'success' });
+      toast({ title: 'Saved successfully', description: `Academic Year ${vals.name}`, variant: 'success' });
       yearForm.reset();
     } catch (err) {
       setYearError(applyApiErrorsToForm(err, yearForm.setError));
@@ -82,8 +124,8 @@ export function AcademicsPage() {
     try {
       await createClass.mutateAsync(vals);
       toast({
-        title: 'Class & Section Created',
-        description: `Grade ${vals.gradeName}-${vals.section}`,
+        title: 'Saved successfully',
+        description: `Grade ${vals.gradeName}-${vals.section} created.`,
         variant: 'success',
       });
       classForm.reset({ academicYearId: vals.academicYearId, gradeName: '', section: '', capacity: 40 });
@@ -96,36 +138,96 @@ export function AcademicsPage() {
     setSubjectError(null);
     try {
       await createSubject.mutateAsync(vals);
-      toast({ title: 'Subject Added', description: `${vals.code} • ${vals.name}`, variant: 'success' });
+      toast({ title: 'Saved successfully', description: `${vals.code} • ${vals.name}`, variant: 'success' });
       subjectForm.reset({ code: '', name: '', department: vals.department });
     } catch (err) {
       setSubjectError(applyApiErrorsToForm(err, subjectForm.setError));
     }
   };
 
+  const handleConfirmDelete = async () => {
+    if (!deleteTarget) return;
+    setDeleteErr(null);
+    try {
+      if (deleteTarget.kind === 'year') {
+        await deleteYear.mutateAsync(deleteTarget.id);
+      } else if (deleteTarget.kind === 'class') {
+        await deleteClass.mutateAsync(deleteTarget.id);
+      } else {
+        await deleteSubject.mutateAsync(deleteTarget.id);
+      }
+      toast({ title: 'Deleted successfully', description: deleteTarget.label, variant: 'success' });
+      setDeleteTarget(null);
+    } catch (err) {
+      setDeleteErr(getSafeErrorMessage(err));
+    }
+  };
+
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Academics, Classes & Subjects"
-        subtitle="Configure academic years, LKG–12th sections, and curriculum subjects."
+        eyebrow="Academic Setup"
+        title="Academics, Classes, Subjects & Timetables"
+        subtitle="Configure academic years, LKG–12th sections, curriculum subjects, and weekly class timetables."
       />
 
       {years.error ? <AlertBanner variant="error" message={getSafeErrorMessage(years.error)} /> : null}
       {classes.error ? <AlertBanner variant="error" message={getSafeErrorMessage(classes.error)} /> : null}
       {subjects.error ? <AlertBanner variant="error" message={getSafeErrorMessage(subjects.error)} /> : null}
 
-      <TabsRoot defaultValue="classes" className="space-y-4">
-        <TabsList>
-          <TabsTrigger value="classes">
-            <GraduationCap className="h-3.5 w-3.5" /> Classes (LKG–12th)
-          </TabsTrigger>
-          <TabsTrigger value="years">
-            <Calendar className="h-3.5 w-3.5" /> Academic Years
-          </TabsTrigger>
-          <TabsTrigger value="subjects">
-            <BookOpen className="h-3.5 w-3.5" /> Subjects
-          </TabsTrigger>
-        </TabsList>
+      <TabsRoot value={activeTab} onValueChange={handleTabChange} className="space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <TabsList>
+            <TabsTrigger value="years">
+              <Calendar className="h-3.5 w-3.5" /> Academic Years
+            </TabsTrigger>
+            <TabsTrigger value="classes">
+              <GraduationCap className="h-3.5 w-3.5" /> Classes (LKG–12th)
+            </TabsTrigger>
+            <TabsTrigger value="subjects">
+              <BookOpen className="h-3.5 w-3.5" /> Subjects
+            </TabsTrigger>
+            <TabsTrigger value="timetable">
+              <CalendarClock className="h-3.5 w-3.5" /> Class Timetables
+            </TabsTrigger>
+          </TabsList>
+          <div className="flex items-center gap-2">
+            {activeRole === 'SCHOOL_ADMIN' || activeRole === 'SUB_ADMIN' ? (
+              <Button
+                type="button"
+                size="sm"
+                variant="ghost"
+                onClick={() => navigate('/school-admin/directory?tab=mapping')}
+              >
+                Assign Teachers →
+              </Button>
+            ) : null}
+            <Button
+              type="button"
+              size="sm"
+              variant="ghost"
+              onClick={() => navigate('/school-admin/exams')}
+            >
+              Exam Timetable →
+            </Button>
+          </div>
+        </div>
+
+        <TabsContent value="timetable" className="space-y-4">
+          {(classes.data ?? []).length === 0 && !classes.isLoading ? (
+            <AlertBanner
+              variant="info"
+              title="No Classes Configured Yet"
+              message="Create an academic year and at least one class section before building weekly class timetables."
+              action={
+                <Button size="sm" onClick={() => handleTabChange('classes')}>
+                  Create Class Section
+                </Button>
+              }
+            />
+          ) : null}
+          <TimetableManager />
+        </TabsContent>
 
         <TabsContent value="classes" className="grid gap-6 lg:grid-cols-12">
           <Card className="lg:col-span-5">
@@ -186,19 +288,101 @@ export function AcademicsPage() {
                 <p className="p-6 text-center text-sm text-slate-500">No classes created yet.</p>
               ) : (
                 <div className="divide-y divide-slate-100">
-                  {(classes.data ?? []).map((c) => (
-                    <div key={c.id} className="flex items-center justify-between px-5 py-3">
-                      <div>
-                        <p className="text-sm font-semibold text-slate-900">
-                          Grade {c.gradeName} — Section {c.section}
-                        </p>
-                        <p className="text-xs text-slate-500">
-                          Capacity: {c.capacity} {c.classTeacherName ? `• In-Charge: ${c.classTeacherName}` : ''}
-                        </p>
+                  {(classes.data ?? []).map((c) => {
+                    const staffOptions = (staff.data ?? []).filter((st) =>
+                      ['CLASS_TEACHER', 'SUBJECT_TEACHER', 'ACADEMIC_COORDINATOR', 'SCHOOL_ADMIN'].includes(
+                        st.primaryRole,
+                      ),
+                    );
+                    const assignedName =
+                      c.classTeacherName ||
+                      (c.classTeacherStaffId
+                        ? (staff.data ?? []).find((st) => st.id === c.classTeacherStaffId)?.fullName
+                        : undefined);
+                    return (
+                      <div key={c.id} className="flex flex-wrap items-center justify-between gap-3 px-5 py-3">
+                        <div className="min-w-0">
+                          <p className="text-sm font-semibold text-slate-900">
+                            Grade {c.gradeName} — Section {c.section}
+                          </p>
+                          <p className="text-xs text-slate-500">
+                            Capacity: {c.capacity} • Class Teacher:{' '}
+                            <span className={assignedName ? 'font-medium text-teal-800' : 'text-amber-700'}>
+                              {assignedName ?? 'Unassigned'}
+                            </span>
+                          </p>
+                        </div>
+                        <div className="flex flex-wrap items-center gap-2">
+                          {canAssignClassTeacher ? (
+                            <SelectInput
+                              aria-label={`Assign Class Teacher for Grade ${c.gradeName}-${c.section}`}
+                              value={c.classTeacherStaffId ?? ''}
+                              disabled={assignClassTeacher.isPending || removeClassTeacher.isPending}
+                              onChange={async (e) => {
+                                const nextStaffId = e.target.value;
+                                setClassError(null);
+                                try {
+                                  if (!nextStaffId) {
+                                    await removeClassTeacher.mutateAsync(c.id);
+                                    toast({
+                                      title: 'Class Teacher Removed',
+                                      description: `Grade ${c.gradeName}-${c.section} is now unassigned.`,
+                                      variant: 'success',
+                                    });
+                                  } else {
+                                    await assignClassTeacher.mutateAsync({
+                                      academicYearId: c.academicYearId,
+                                      classId: c.id,
+                                      staffId: nextStaffId,
+                                      roleType: 'CLASS_TEACHER',
+                                    });
+                                    const chosenName =
+                                      staffOptions.find((st) => st.id === nextStaffId)?.fullName ?? 'Teacher';
+                                    toast({
+                                      title: 'Class Teacher Assigned',
+                                      description: `${chosenName} assigned to Grade ${c.gradeName}-${c.section}.`,
+                                      variant: 'success',
+                                    });
+                                  }
+                                } catch (err) {
+                                  setClassError(getSafeErrorMessage(err));
+                                }
+                              }}
+                              className="h-8 w-44 text-xs"
+                            >
+                              <option value="">Unassigned</option>
+                              {staffOptions.map((st) => (
+                                <option key={st.id} value={st.id}>
+                                  {st.fullName} ({st.employeeCode})
+                                </option>
+                              ))}
+                            </SelectInput>
+                          ) : (
+                            <Badge tone={assignedName ? 'teal' : 'amber'}>
+                              {assignedName ? 'Assigned' : 'Unassigned'}
+                            </Badge>
+                          )}
+                          {canDelete ? (
+                            <Button
+                              size="sm"
+                              variant="ghost"
+                              aria-label={`Delete Grade ${c.gradeName}-${c.section}`}
+                              onClick={() => {
+                                setDeleteErr(null);
+                                setDeleteTarget({
+                                  kind: 'class',
+                                  id: c.id,
+                                  label: `Grade ${c.gradeName}-${c.section}`,
+                                });
+                              }}
+                            >
+                              <Trash2 className="h-3.5 w-3.5 text-rose-600" />
+                            </Button>
+                          ) : null}
+                        </div>
                       </div>
-                      <Badge tone="teal">Active</Badge>
-                    </div>
-                  ))}
+                    );
+                  })}
                 </div>
               )}
             </CardContent>
@@ -237,14 +421,29 @@ export function AcademicsPage() {
             <CardHeader title="Academic Years" />
             <CardContent className="divide-y divide-slate-100 p-0">
               {(years.data ?? []).map((y) => (
-                <div key={y.id} className="flex items-center justify-between px-5 py-3">
+                <div key={y.id} className="flex items-center justify-between gap-2 px-5 py-3">
                   <div>
                     <p className="text-sm font-semibold text-slate-900">{y.name}</p>
                     <p className="text-xs text-slate-500">
                       {formatDateShort(y.startDate)} – {formatDateShort(y.endDate)}
                     </p>
                   </div>
-                  {y.isCurrent ? <Badge tone="emerald">Current</Badge> : <Badge>Archived</Badge>}
+                  <div className="flex items-center gap-1.5">
+                    {y.isCurrent ? <Badge tone="emerald">Current</Badge> : <Badge>Archived</Badge>}
+                    {canDelete ? (
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        aria-label={`Delete ${y.name}`}
+                        onClick={() => {
+                          setDeleteErr(null);
+                          setDeleteTarget({ kind: 'year', id: y.id, label: y.name });
+                        }}
+                      >
+                        <Trash2 className="h-3.5 w-3.5 text-rose-600" />
+                      </Button>
+                    ) : null}
+                  </div>
                 </div>
               ))}
             </CardContent>
@@ -277,18 +476,49 @@ export function AcademicsPage() {
             <CardHeader title="Subjects Catalog" />
             <CardContent className="divide-y divide-slate-100 p-0">
               {(subjects.data ?? []).map((s) => (
-                <div key={s.id} className="flex items-center justify-between px-5 py-3">
+                <div key={s.id} className="flex items-center justify-between gap-2 px-5 py-3">
                   <div>
                     <p className="text-sm font-semibold text-slate-900">{s.name}</p>
                     <p className="font-mono text-xs text-slate-500">{s.code}</p>
                   </div>
-                  <Badge tone="indigo">{s.department ?? 'General'}</Badge>
+                  <div className="flex items-center gap-1.5">
+                    <Badge tone="indigo">{s.department ?? 'General'}</Badge>
+                    {canDelete ? (
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        aria-label={`Delete ${s.name}`}
+                        onClick={() => {
+                          setDeleteErr(null);
+                          setDeleteTarget({
+                            kind: 'subject',
+                            id: s.id,
+                            label: `${s.name} (${s.code})`,
+                          });
+                        }}
+                      >
+                        <Trash2 className="h-3.5 w-3.5 text-rose-600" />
+                      </Button>
+                    ) : null}
+                  </div>
                 </div>
               ))}
             </CardContent>
           </Card>
         </TabsContent>
       </TabsRoot>
+
+      {activeRole === 'ACADEMIC_COORDINATOR' ? <AnnouncementsFeedCard limit={4} /> : null}
+
+      <ConfirmDeleteModal
+        open={Boolean(deleteTarget)}
+        onOpenChange={(o) => !o && setDeleteTarget(null)}
+        title="Confirm Delete"
+        itemName={deleteTarget?.label ?? ''}
+        error={deleteErr}
+        isLoading={deleteYear.isPending || deleteClass.isPending || deleteSubject.isPending}
+        onConfirm={handleConfirmDelete}
+      />
     </div>
   );
 }

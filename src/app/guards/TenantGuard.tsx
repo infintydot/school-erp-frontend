@@ -4,13 +4,8 @@ import { useAuth } from '@/app/providers/AuthContext';
 import { useTenant } from '@/app/providers/TenantContext';
 
 export function TenantGuard() {
-  const { activeRole, logout } = useAuth();
+  const { logout } = useAuth();
   const { tenantInfo, tenantSlug, error, errorCode } = useTenant();
-
-  // Super Admin operates across tenants (tenantId: null)
-  if (activeRole === 'SUPER_ADMIN') {
-    return <Outlet />;
-  }
 
   const derivedStatus: 'provisioning' | 'suspended' | 'archived' | null =
     tenantInfo && tenantInfo.status !== 'active'
@@ -51,7 +46,7 @@ export function TenantGuard() {
     const Icon = config.icon;
 
     return (
-      <div className="flex min-h-dvh items-center justify-center bg-[#f8faf8] p-6">
+      <div className="flex min-h-dvh items-center justify-center bg-canvas p-6">
         <div className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-8 text-center shadow-sm">
           <div
             className={`mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-full ${config.tone}`}

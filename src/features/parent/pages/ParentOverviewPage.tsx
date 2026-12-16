@@ -1,6 +1,7 @@
 import { Link } from 'react-router-dom';
 import { ArrowRight, CheckCircle2, GraduationCap, TrendingUp, Wallet } from 'lucide-react';
 import { getSafeErrorMessage } from '@/api/errors';
+import { AnnouncementsFeedCard } from '@/shared/components/AnnouncementsFeedCard';
 import { AlertBanner } from '@/shared/components/ui/AlertBanner';
 import { Badge } from '@/shared/components/ui/Badge';
 import { Card, CardContent, CardHeader } from '@/shared/components/ui/Card';
@@ -23,11 +24,12 @@ export function ParentOverviewPage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        title="3-Second Child Snapshot"
+        eyebrow="Family Portal"
+        title="Student Overview"
         subtitle={
           overview.data
             ? `${overview.data.fullName} • Class ${overview.data.className} • Class Teacher: ${overview.data.classTeacherName}`
-            : 'Real-time attendance, recent marks, and fee status.'
+            : 'Live attendance, assessment performance, and fee balance.'
         }
         actions={
           <ChildSwitcher
@@ -158,6 +160,8 @@ export function ParentOverviewPage() {
           </CardContent>
         </Card>
       </div>
+
+      <AnnouncementsFeedCard limit={4} />
     </div>
   );
 }

@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import { CheckCircle2, ClipboardCheck, Send } from 'lucide-react';
 import { useToast } from '@/app/providers/ToastContext';
 import { getSafeErrorMessage } from '@/api/errors';
+import { useAuth } from '@/app/providers/AuthContext';
 import { useClasses, useStudentsList } from '@/features/school-admin/hooks/useSchoolAdmin';
 import { AlertBanner } from '@/shared/components/ui/AlertBanner';
 import { Badge } from '@/shared/components/ui/Badge';
@@ -16,6 +17,7 @@ import { bulkAttendanceSchema } from '../schemas/classTeacherSchemas';
 type AttStatus = 'present' | 'absent' | 'late';
 
 export function AttendancePage() {
+  const { user } = useAuth();
   const { toast } = useToast();
   const classes = useClasses();
   const students = useStudentsList();
@@ -28,7 +30,7 @@ export function AttendancePage() {
   const [statusMap, setStatusMap] = useState<Record<string, AttStatus>>({});
   const [validationErr, setValidationErr] = useState<string | null>(null);
 
-  const effectiveClassId = classId || classes.data?.[0]?.id || '';
+  const effectiveClassId = classId || user?.assignedClassId || classes.data?.[0]?.id || '';
 
   const roster = useMemo(
     () =>

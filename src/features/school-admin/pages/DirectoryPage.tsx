@@ -1,18 +1,23 @@
 import { useState } from 'react';
 import { useForm } from 'react-hook-form';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { zodResolver } from '@hookform/resolvers/zod';
 import {
   Check,
   Copy,
   FileCheck2,
+  FolderOpen,
   GraduationCap,
   Link2,
   Plus,
   Search,
+  Shield,
+  Trash2,
   Upload,
   Users,
   X,
 } from 'lucide-react';
+import { useAuth } from '@/app/providers/AuthContext';
 import { useToast } from '@/app/providers/ToastContext';
 import { getSafeErrorMessage } from '@/api/errors';
 import { CsvBulkImportModal } from '@/features/onboarding/components/CsvBulkImportModal';
@@ -22,6 +27,7 @@ import { AlertBanner } from '@/shared/components/ui/AlertBanner';
 import { Badge } from '@/shared/components/ui/Badge';
 import { Button } from '@/shared/components/ui/Button';
 import { Card, CardContent, CardHeader } from '@/shared/components/ui/Card';
+import { ConfirmDeleteModal } from '@/shared/components/ui/ConfirmDeleteModal';
 import { PageHeader, SkeletonBlock } from '@/shared/components/ui/DataDisplay';
 import {
   FieldWrapper,
@@ -32,17 +38,34 @@ import {
 import { Modal } from '@/shared/components/ui/Modal';
 import { TabsContent, TabsList, TabsRoot, TabsTrigger } from '@/shared/components/ui/Primitives';
 import { applyApiErrorsToForm } from '@/shared/lib/validation';
-import { getRoleLabel } from '@/shared/types/auth';
+import {
+  STAFF_ROLES,
+  canDeleteImportant,
+  getPermissionGrantLabel,
+  getRoleLabel,
+  hasSubAdminDept,
+  type StaffRole,
+} from '@/shared/types/auth';
+import {
+  STAFF_DOCUMENT_TYPE_OPTIONS,
+  StaffDocumentsModal,
+} from '../components/StaffDocumentsModal';
+import { SubAdminPermissionsEditor } from '../components/SubAdminPermissionsEditor';
 import {
   useAcademicYears,
   useAddTeacherMapping,
   useAdmitStudent,
   useClasses,
   useCreateStaff,
+  useDeleteStaff,
+  useDeleteStudent,
+  useDeleteTeacherMapping,
+  useRemoveClassTeacher,
   useStaffList,
   useStudentsList,
   useSubjects,
   useTeacherMappings,
+  useUpdateStaffPermissions,
 } from '../hooks/useSchoolAdmin';
 import {
   BLOOD_GROUP_ENUM,
@@ -52,7 +75,11 @@ import {
   type AdmitStudentInput,
   type CreateStaffInput,
 } from '../schemas/schoolAdminSchemas';
-import type { StaffDocumentRef } from '../types/schoolAdminTypes';
+import type {
+  PendingStaffUpload,
+  StaffDocumentType,
+  StaffMemberItem,
+} from '../types/schoolAdminTypes';
 
 const STUDENT_DOC_OPTIONS = [
   'Birth Certificate',
@@ -61,8 +88,62 @@ const STUDENT_DOC_OPTIONS = [
   'Passport Photos',
 ];
 
+type StaffCategoryChoice =
+  | 'TEACHER'
+  | Exclude<StaffRole, 'CLASS_TEACHER' | 'SUBJECT_TEACHER'>;
+
+type TeacherMode = 'both' | 'class_only' | 'subject_only';
+
+const DEFAULT_TITLE_BY_CATEGORY: Record<StaffCategoryChoice, string> = {
+  TEACHER: 'Teacher',
+  SCHOOL_ADMIN: 'School Admin',
+  SUB_ADMIN: 'Sub Admin',
+  HR: 'HR Executive',
+  ACADEMIC_COORDINATOR: 'Academic Coordinator',
+  EXAM_COORDINATOR: 'Exam Coordinator',
+  ACCOUNTS_STAFF: 'Accounts Officer',
+  VAN_DRIVER: 'Van Driver',
+};
+
+const AUTO_TITLES = new Set([
+  ...Object.values(DEFAULT_TITLE_BY_CATEGORY),
+  'Class Teacher',
+  'Subject Teacher',
+  '',
+]);
+
 export function DirectoryPage() {
+  const { user } = useAuth();
   const { toast } = useToast();
+  const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const isSchoolAdmin = Boolean(user?.effectiveRoles.includes('SCHOOL_ADMIN'));
+  const canManageStudents = isSchoolAdmin || hasSubAdminDept(user, 'directory');
+  const canManageTeachersOrStaff =
+    isSchoolAdmin || hasSubAdminDept(user, 'directory') || hasSubAdminDept(user, 'teachers');
+  const canManageTeacherMapping =
+    canManageTeachersOrStaff || hasSubAdminDept(user, 'academics');
+  const isStaffOnlyView = !canManageStudents && !canManageTeachersOrStaff && !canManageTeacherMapping;
+  const canDeleteStudents = canDeleteImportant(user, 'directory');
+  const canDeleteStaff = canDeleteImportant(user, 'teachers', 'hr', 'transport');
+  const canDeleteMappings = canDeleteImportant(user, 'teachers', 'academics');
+
+  const rawTab = searchParams.get('tab');
+  const activeTab: 'students' | 'staff' | 'mapping' | 'onboarding' = isStaffOnlyView
+    ? 'staff'
+    : rawTab === 'staff' ||
+        (rawTab === 'mapping' && canManageTeacherMapping) ||
+        (rawTab === 'onboarding' && (canManageStudents || canManageTeachersOrStaff))
+      ? rawTab
+      : canManageStudents
+        ? 'students'
+        : 'staff';
+  const handleTabChange = (nextTab: string) => {
+    const next = new URLSearchParams(searchParams);
+    next.set('tab', nextTab);
+    setSearchParams(next, { replace: true });
+  };
+
   const years = useAcademicYears();
   const students = useStudentsList();
   const staff = useStaffList();
@@ -74,6 +155,11 @@ export function DirectoryPage() {
   const admitMutation = useAdmitStudent();
   const staffMutation = useCreateStaff();
   const mappingMutation = useAddTeacherMapping();
+  const updatePermsMutation = useUpdateStaffPermissions();
+  const deleteStaffMutation = useDeleteStaff();
+  const deleteStudentMutation = useDeleteStudent();
+  const removeClassTeacherMutation = useRemoveClassTeacher();
+  const deleteMappingMutation = useDeleteTeacherMapping();
 
   const [studentModal, setStudentModal] = useState(false);
   const [staffModal, setStaffModal] = useState(false);
@@ -82,12 +168,27 @@ export function DirectoryPage() {
   const [staffError, setStaffError] = useState<string | null>(null);
   const [studentSearch, setStudentSearch] = useState('');
   const [studentClassFilter, setStudentClassFilter] = useState('');
-  const [staffDocs, setStaffDocs] = useState<StaffDocumentRef[]>([]);
+  const [staffRoleFilter, setStaffRoleFilter] = useState('');
+  const [pendingStaffUploads, setPendingStaffUploads] = useState<PendingStaffUpload[]>([]);
+  const [docsModalStaff, setDocsModalStaff] = useState<StaffMemberItem | null>(null);
   const [selectedSubjectClassIds, setSelectedSubjectClassIds] = useState<string[]>([]);
   const [studentDocsChecklist, setStudentDocsChecklist] = useState<string[]>([
     'Birth Certificate',
     'Student Aadhaar Copy',
   ]);
+  const [editingPermsStaff, setEditingPermsStaff] = useState<{
+    id: string;
+    fullName: string;
+    department: string;
+    permissions: string[];
+  } | null>(null);
+  const [editPermsError, setEditPermsError] = useState<string | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<{
+    kind: 'student' | 'staff' | 'classTeacher' | 'subjectMapping';
+    id: string;
+    label: string;
+  } | null>(null);
+  const [deleteErr, setDeleteErr] = useState<string | null>(null);
   const [copiedVal, setCopiedVal] = useState<string | null>(null);
   const [copiedAll, setCopiedAll] = useState(false);
   const [provisionedCredInfo, setProvisionedCredInfo] = useState<{
@@ -131,23 +232,121 @@ export function DirectoryPage() {
       employeeCode: '',
       fullName: '',
       email: '',
-      designation: 'Class Teacher',
+      phone: '',
+      designation: 'Teacher',
+      department: '',
       primaryRole: 'CLASS_TEACHER',
+      departmentPermissions: [],
       assignedClassTeacherClassId: '',
       secondarySubjectTeacher: true,
       teachingSubject: '',
       aadhaarNumber: '',
       panNumber: '',
-      documentType: 'PAN & Aadhaar Verification',
+      documentType: 'aadhaar',
       password: '',
     },
   });
 
   const watchedPrimaryRole = staffForm.watch('primaryRole');
   const watchedSecondarySubject = staffForm.watch('secondarySubjectTeacher');
-  const showSubjectField =
-    watchedPrimaryRole === 'SUBJECT_TEACHER' ||
-    (watchedPrimaryRole === 'CLASS_TEACHER' && watchedSecondarySubject);
+  const watchedDeptPermissions = staffForm.watch('departmentPermissions') ?? [];
+
+  const isTeacherRole =
+    watchedPrimaryRole === 'CLASS_TEACHER' || watchedPrimaryRole === 'SUBJECT_TEACHER';
+  const staffCategory: StaffCategoryChoice = isTeacherRole ? 'TEACHER' : watchedPrimaryRole;
+  const teacherMode: TeacherMode =
+    watchedPrimaryRole === 'SUBJECT_TEACHER'
+      ? 'subject_only'
+      : watchedSecondarySubject
+        ? 'both'
+        : 'class_only';
+
+  const handleStaffCategoryChange = (nextCategory: StaffCategoryChoice) => {
+    const currentDesignation = staffForm.getValues('designation').trim();
+    if (AUTO_TITLES.has(currentDesignation)) {
+      staffForm.setValue('designation', DEFAULT_TITLE_BY_CATEGORY[nextCategory]);
+    }
+    if (nextCategory === 'TEACHER') {
+      staffForm.setValue('primaryRole', 'CLASS_TEACHER', { shouldValidate: true });
+      staffForm.setValue('secondarySubjectTeacher', true, { shouldValidate: true });
+      staffForm.setValue('departmentPermissions', [], { shouldValidate: true });
+    } else {
+      staffForm.setValue('primaryRole', nextCategory, { shouldValidate: true });
+      staffForm.setValue('secondarySubjectTeacher', false, { shouldValidate: true });
+      if (nextCategory !== 'SUB_ADMIN') {
+        staffForm.setValue('departmentPermissions', [], { shouldValidate: true });
+      }
+    }
+  };
+
+  const handleTeacherModeChange = (mode: TeacherMode) => {
+    if (mode === 'subject_only') {
+      staffForm.setValue('primaryRole', 'SUBJECT_TEACHER', { shouldValidate: true });
+      staffForm.setValue('secondarySubjectTeacher', false, { shouldValidate: true });
+    } else if (mode === 'class_only') {
+      staffForm.setValue('primaryRole', 'CLASS_TEACHER', { shouldValidate: true });
+      staffForm.setValue('secondarySubjectTeacher', false, { shouldValidate: true });
+    } else {
+      staffForm.setValue('primaryRole', 'CLASS_TEACHER', { shouldValidate: true });
+      staffForm.setValue('secondarySubjectTeacher', true, { shouldValidate: true });
+    }
+  };
+
+  const showClassInChargeField = isTeacherRole && teacherMode !== 'subject_only';
+  const showSubjectField = isTeacherRole && teacherMode !== 'class_only';
+
+  const filteredStaff = (staff.data ?? []).filter((st) => {
+    if (staffRoleFilter && st.primaryRole !== staffRoleFilter) return false;
+    return true;
+  });
+
+  const handleConfirmDelete = async () => {
+    if (!deleteTarget) return;
+    setDeleteErr(null);
+    try {
+      if (deleteTarget.kind === 'student') {
+        await deleteStudentMutation.mutateAsync(deleteTarget.id);
+      } else if (deleteTarget.kind === 'staff') {
+        await deleteStaffMutation.mutateAsync(deleteTarget.id);
+      } else if (deleteTarget.kind === 'classTeacher') {
+        await removeClassTeacherMutation.mutateAsync(deleteTarget.id);
+      } else {
+        await deleteMappingMutation.mutateAsync(deleteTarget.id);
+      }
+      toast({
+        title: 'Deleted Successfully',
+        description: `${deleteTarget.label} has been removed.`,
+        variant: 'success',
+      });
+      setDeleteTarget(null);
+    } catch (err) {
+      setDeleteErr(getSafeErrorMessage(err));
+    }
+  };
+
+  const handleSaveSubAdminPerms = async () => {
+    if (!editingPermsStaff) return;
+    setEditPermsError(null);
+    if (editingPermsStaff.permissions.length === 0) {
+      setEditPermsError('Select at least one department permission for this Sub Admin.');
+      return;
+    }
+    try {
+      await updatePermsMutation.mutateAsync({
+        staffId: editingPermsStaff.id,
+        departmentPermissions: editingPermsStaff.permissions,
+        department: editingPermsStaff.department.trim() || null,
+      });
+      toast({
+        title: 'Saved Successfully',
+        description: `Updated department permissions for ${editingPermsStaff.fullName}.`,
+        variant: 'success',
+      });
+      setEditingPermsStaff(null);
+    } catch (err) {
+      setEditPermsError(getSafeErrorMessage(err));
+    }
+  };
 
   const availableSubjectsEnum = Array.from(
     new Set([
@@ -189,13 +388,19 @@ export function DirectoryPage() {
 
   const handleStaffFileChange = (files: FileList | null) => {
     if (!files) return;
-    const docType = staffForm.getValues('documentType') || 'Verification Document';
-    const next: StaffDocumentRef[] = Array.from(files).map((f) => ({
-      name: f.name,
-      docType,
-      sizeKb: Math.max(1, Math.round(f.size / 1024)),
+    const rawType = staffForm.getValues('documentType') || 'aadhaar';
+    const validType = STAFF_DOCUMENT_TYPE_OPTIONS.some((opt) => opt.value === rawType)
+      ? (rawType as StaffDocumentType)
+      : 'other';
+    const label =
+      STAFF_DOCUMENT_TYPE_OPTIONS.find((opt) => opt.value === validType)?.label ??
+      'Staff Document';
+    const next: PendingStaffUpload[] = Array.from(files).map((file) => ({
+      file,
+      documentType: validType,
+      title: label,
     }));
-    setStaffDocs((prev) => [...prev, ...next]);
+    setPendingStaffUploads((prev) => [...prev, ...next]);
   };
 
   const copyAllCredentials = async (title: string, lines: { label: string; value: string }[]) => {
@@ -316,7 +521,7 @@ export function DirectoryPage() {
 
       const res = await staffMutation.mutateAsync({
         ...vals,
-        documents: staffDocs,
+        pendingUploads: pendingStaffUploads,
         assignedClassTeacherLabel,
         subjectClassIds: selectedSubjectClassIds,
         subjectClassLabels,
@@ -358,11 +563,14 @@ export function DirectoryPage() {
 
       toast({
         title: 'Staff Provisioned',
-        description: `${vals.fullName} login created.`,
-        variant: 'success',
+        description:
+          res.uploadWarnings && res.uploadWarnings.length > 0
+            ? `${vals.fullName} created, but some documents failed to upload: ${res.uploadWarnings.join('; ')}`
+            : `${vals.fullName} login created${pendingStaffUploads.length > 0 ? ' & documents uploaded to Neon Storage' : ''}.`,
+        variant: res.uploadWarnings && res.uploadWarnings.length > 0 ? 'error' : 'success',
       });
       staffForm.reset();
-      setStaffDocs([]);
+      setPendingStaffUploads([]);
       setSelectedSubjectClassIds([]);
       setStaffModal(false);
       setProvisionedCredInfo({
@@ -385,49 +593,80 @@ export function DirectoryPage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Student & Staff Master"
-        subtitle="Manage zero-leak student profiles, staff Better Auth provisioning, KYC (Aadhaar/PAN), documents, and subject mappings."
+        eyebrow="Campus Directory"
+        title={isStaffOnlyView ? 'Staff Directory' : 'Students, Staff & Role Governance'}
+        subtitle={
+          isStaffOnlyView
+            ? 'View and manage existing school staff records.'
+            : 'Manage student admissions, employee onboarding, KYC verification, Sub-Admin permissions, and teaching assignments.'
+        }
         actions={
-          <div className="flex flex-wrap gap-2">
-            <Button variant="secondary" onClick={() => setCsvModalOpen(true)}>
-              <Upload className="h-4 w-4" /> Import CSV
-            </Button>
-            <Button variant="outline" onClick={openAddStaffModal}>
-              <Plus className="h-4 w-4" /> Add Staff
-            </Button>
-            <Button onClick={openAdmitStudentModal}>
-              <Plus className="h-4 w-4" /> Admit Student
-            </Button>
-          </div>
+          !canManageStudents && !canManageTeachersOrStaff ? undefined : (
+            <div className="flex flex-wrap gap-2">
+              {canManageStudents || canManageTeachersOrStaff ? (
+                <Button variant="secondary" onClick={() => setCsvModalOpen(true)}>
+                  <Upload className="h-4 w-4" /> Import CSV
+                </Button>
+              ) : null}
+              {canManageTeachersOrStaff ? (
+                <Button variant="outline" onClick={openAddStaffModal}>
+                  <Plus className="h-4 w-4" /> Add Staff
+                </Button>
+              ) : null}
+              {canManageStudents ? (
+                <Button onClick={openAdmitStudentModal}>
+                  <Plus className="h-4 w-4" /> Admit Student
+                </Button>
+              ) : null}
+            </div>
+          )
         }
       />
 
-      {students.error ? (
+      {canManageStudents && students.error ? (
         <AlertBanner variant="error" message={getSafeErrorMessage(students.error)} />
       ) : null}
       {staff.error ? (
         <AlertBanner variant="error" message={getSafeErrorMessage(staff.error)} />
       ) : null}
 
-      <TabsRoot defaultValue="students" className="space-y-4">
-        <TabsList>
-          <TabsTrigger value="students">
-            <GraduationCap className="h-3.5 w-3.5" /> Students ({students.data?.length ?? 0})
-          </TabsTrigger>
-          <TabsTrigger value="staff">
-            <Users className="h-3.5 w-3.5" /> Staff ({staff.data?.length ?? 0})
-          </TabsTrigger>
-          <TabsTrigger value="mapping">Teacher Mapping</TabsTrigger>
-          <TabsTrigger value="onboarding">
-            <Link2 className="h-3.5 w-3.5" /> Invites &amp; Approvals ({pendingRequests.data?.length ?? 0})
-          </TabsTrigger>
-        </TabsList>
+      <TabsRoot value={activeTab} onValueChange={handleTabChange} className="space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <TabsList>
+            {canManageStudents ? (
+              <TabsTrigger value="students">
+                <GraduationCap className="h-3.5 w-3.5" /> Students ({students.data?.length ?? 0})
+              </TabsTrigger>
+            ) : null}
+            <TabsTrigger value="staff">
+              <Users className="h-3.5 w-3.5" /> Staff ({staff.data?.length ?? 0})
+            </TabsTrigger>
+            {canManageTeacherMapping ? (
+              <TabsTrigger value="mapping">Teacher Mapping</TabsTrigger>
+            ) : null}
+            {canManageStudents || canManageTeachersOrStaff ? (
+              <TabsTrigger value="onboarding">
+                <Link2 className="h-3.5 w-3.5" /> Invites &amp; Approvals ({pendingRequests.data?.length ?? 0})
+              </TabsTrigger>
+            ) : null}
+          </TabsList>
+          {canManageTeacherMapping ? (
+            <Button
+              type="button"
+              size="sm"
+              variant="ghost"
+              onClick={() => navigate('/school-admin/academics?tab=classes')}
+            >
+              Classes &amp; Timetables →
+            </Button>
+          ) : null}
+        </div>
 
         <TabsContent value="students">
           <Card>
             <CardHeader
-              title="Students Directory (Zero-Leak DTO)"
-              description="Fee fields are strictly excluded; Aadhaar values are masked in directory views."
+              title="Student Directory"
+              description="Enrolled students with guardian contacts and verified admission documents."
               action={
                 <div className="flex flex-wrap gap-2">
                   <SelectInput
@@ -460,13 +699,14 @@ export function DirectoryPage() {
               ) : (
                 <div className="overflow-x-auto">
                   <table className="w-full text-left text-sm">
-                    <thead className="border-b border-slate-100 bg-slate-50/70 text-xs font-semibold text-slate-500">
+                    <thead className="border-b border-hairline bg-surface-subtle text-[11px] font-semibold uppercase tracking-wider text-slate-500">
                       <tr>
                         <th className="px-5 py-3">Student</th>
                         <th className="px-5 py-3">Class</th>
                         <th className="px-5 py-3">Admission / Roll</th>
                         <th className="px-5 py-3">Aadhaar / Blood</th>
                         <th className="px-5 py-3">Parent Contact</th>
+                        {canDeleteStudents ? <th className="px-5 py-3 text-right">Actions</th> : null}
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-100">
@@ -499,6 +739,25 @@ export function DirectoryPage() {
                           <td className="px-5 py-3 text-xs text-slate-600">
                             {s.parentName ?? '—'} {s.parentPhone ? `(${s.parentPhone})` : ''}
                           </td>
+                          {canDeleteStudents ? (
+                            <td className="px-5 py-3 text-right">
+                              <Button
+                                size="sm"
+                                variant="ghost"
+                                aria-label={`Delete ${s.fullName}`}
+                                onClick={() => {
+                                  setDeleteErr(null);
+                                  setDeleteTarget({
+                                    kind: 'student',
+                                    id: s.id,
+                                    label: `${s.fullName} (${s.admissionNumber})`,
+                                  });
+                                }}
+                              >
+                                <Trash2 className="h-3.5 w-3.5 text-rose-600" />
+                              </Button>
+                            </td>
+                          ) : null}
                         </tr>
                       ))}
                     </tbody>
@@ -512,30 +771,51 @@ export function DirectoryPage() {
         <TabsContent value="staff">
           <Card>
             <CardHeader
-              title="Staff Directory, Subject Assignment & KYC"
-              description="Displays assigned teaching subjects, masked Aadhaar/PAN, and uploaded document counts."
+              title="Staff Directory, Roles, Sub-Admin Departments & KYC"
+              description="Displays all school roles (Admin, Sub Admin, HR, Coordinators, Accounts, Teachers, Van Drivers) and department permissions."
+              action={
+                <SelectInput
+                  value={staffRoleFilter}
+                  onChange={(e) => setStaffRoleFilter(e.target.value)}
+                  className="w-44"
+                >
+                  <option value="">All Roles</option>
+                  {STAFF_ROLES.map((r) => (
+                    <option key={r} value={r}>
+                      {getRoleLabel(r)}
+                    </option>
+                  ))}
+                </SelectInput>
+              }
             />
             <CardContent className="p-0">
               <div className="overflow-x-auto">
                 <table className="w-full text-left text-sm">
-                  <thead className="border-b border-slate-100 bg-slate-50/70 text-xs font-semibold text-slate-500">
+                  <thead className="border-b border-hairline bg-surface-subtle text-[11px] font-semibold uppercase tracking-wider text-slate-500">
                     <tr>
                       <th className="px-5 py-3">Name &amp; Code</th>
-                      <th className="px-5 py-3">Email &amp; Subject</th>
-                      <th className="px-5 py-3">Roles</th>
+                      <th className="px-5 py-3">Contact &amp; Assignment</th>
+                      <th className="px-5 py-3">Roles &amp; Departments</th>
                       <th className="px-5 py-3">KYC &amp; Docs</th>
+                      {canManageTeachersOrStaff || isSchoolAdmin || canDeleteStaff ? (
+                        <th className="px-5 py-3 text-right">Actions</th>
+                      ) : null}
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100">
-                    {(staff.data ?? []).map((st) => (
+                    {filteredStaff.map((st) => (
                       <tr key={st.id}>
                         <td className="px-5 py-3">
                           <p className="font-semibold text-slate-900">{st.fullName}</p>
-                          <p className="font-mono text-xs text-slate-500">{st.employeeCode}</p>
+                          <p className="font-mono text-xs text-slate-500">
+                            {st.employeeCode} • {st.designation}
+                          </p>
                         </td>
                         <td className="px-5 py-3 text-xs text-slate-600">
                           <p>{st.email}</p>
+                          {st.phone ? <p className="text-[11px] text-slate-500">{st.phone}</p> : null}
                           <div className="mt-1 flex flex-wrap gap-1">
+                            {st.department ? <Badge tone="slate">{st.department}</Badge> : null}
                             {st.assignedClassTeacherLabel ? (
                               <Badge tone="emerald">
                                 Class In-Charge: {st.assignedClassTeacherLabel}
@@ -560,6 +840,15 @@ export function DirectoryPage() {
                               </Badge>
                             ))}
                           </div>
+                          {st.departmentPermissions && st.departmentPermissions.length > 0 ? (
+                            <div className="mt-1.5 flex flex-wrap gap-1">
+                              {st.departmentPermissions.map((dept) => (
+                                <Badge key={dept} tone="amber">
+                                  {getPermissionGrantLabel(dept)}
+                                </Badge>
+                              ))}
+                            </div>
+                          ) : null}
                         </td>
                         <td className="px-5 py-3 text-xs">
                           <div className="flex flex-wrap gap-1">
@@ -569,13 +858,63 @@ export function DirectoryPage() {
                             {st.panMasked ? (
                               <Badge tone="amber" className="font-mono">PAN: {st.panMasked}</Badge>
                             ) : null}
-                            {st.documents && st.documents.length > 0 ? (
+                            {(st.documentsCount ?? st.documents?.length ?? 0) > 0 ? (
                               <Badge tone="emerald">
-                                <FileCheck2 className="h-3 w-3" /> {st.documents.length} file(s)
+                                <FileCheck2 className="h-3 w-3" />{' '}
+                                {st.documentsCount ?? st.documents?.length} file(s)
                               </Badge>
-                            ) : null}
+                            ) : (
+                              <span className="text-[11px] text-slate-400">No files</span>
+                            )}
                           </div>
                         </td>
+                        {canManageTeachersOrStaff || isSchoolAdmin || canDeleteStaff ? (
+                          <td className="px-5 py-3 text-right">
+                            <div className="inline-flex items-center gap-1">
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                onClick={() => setDocsModalStaff(st)}
+                              >
+                                <FolderOpen className="h-3.5 w-3.5" /> Docs
+                              </Button>
+                              {isSchoolAdmin && st.primaryRole === 'SUB_ADMIN' ? (
+                                <Button
+                                  size="sm"
+                                  variant="outline"
+                                  onClick={() => {
+                                    setEditPermsError(null);
+                                    setEditingPermsStaff({
+                                      id: st.id,
+                                      fullName: st.fullName,
+                                      department: st.department ?? '',
+                                      permissions: [...(st.departmentPermissions ?? [])],
+                                    });
+                                  }}
+                                >
+                                  <Shield className="h-3.5 w-3.5" /> Permissions
+                                </Button>
+                              ) : null}
+                              {canDeleteStaff ? (
+                                <Button
+                                  size="sm"
+                                  variant="ghost"
+                                  aria-label={`Delete ${st.fullName}`}
+                                  onClick={() => {
+                                    setDeleteErr(null);
+                                    setDeleteTarget({
+                                      kind: 'staff',
+                                      id: st.id,
+                                      label: `${st.fullName} (${st.employeeCode})`,
+                                    });
+                                  }}
+                                >
+                                  <Trash2 className="h-3.5 w-3.5 text-rose-600" />
+                                </Button>
+                              ) : null}
+                            </div>
+                          </td>
+                        ) : null}
                       </tr>
                     ))}
                   </tbody>
@@ -677,7 +1016,7 @@ export function DirectoryPage() {
                   .map((c) => (
                     <div
                       key={`ct-${c.id}`}
-                      className="flex items-center justify-between px-4 py-2.5 text-sm"
+                      className="flex items-center justify-between gap-2 px-4 py-2.5 text-sm"
                     >
                       <span>
                         <strong>Grade {c.gradeName}-{c.section}</strong> • Class In-Charge →{' '}
@@ -685,17 +1024,55 @@ export function DirectoryPage() {
                           c.classTeacherName ||
                           'Assigned Staff'}
                       </span>
-                      <Badge tone="emerald">Class Teacher</Badge>
+                      <div className="flex items-center gap-2">
+                        <Badge tone="emerald">Class Teacher</Badge>
+                        {canDeleteMappings ? (
+                          <Button
+                            size="sm"
+                            variant="ghost"
+                            aria-label={`Remove class teacher for Grade ${c.gradeName}-${c.section}`}
+                            onClick={() => {
+                              setDeleteErr(null);
+                              setDeleteTarget({
+                                kind: 'classTeacher',
+                                id: c.id,
+                                label: `Class Teacher for Grade ${c.gradeName}-${c.section}`,
+                              });
+                            }}
+                          >
+                            <Trash2 className="h-3.5 w-3.5 text-rose-600" />
+                          </Button>
+                        ) : null}
+                      </div>
                     </div>
                   ))}
                 {(mappings.data ?? []).map((m) => (
-                  <div key={m.id} className="flex items-center justify-between px-4 py-2.5 text-sm">
+                  <div key={m.id} className="flex items-center justify-between gap-2 px-4 py-2.5 text-sm">
                     <span>
                       <strong>{classLabelById.get(m.classId) ?? m.classId.slice(0, 8)}</strong> •{' '}
                       {subjectNameById.get(m.subjectId) ?? m.subjectId.slice(0, 8)} →{' '}
                       {staffNameById.get(m.staffId) ?? m.staffId.slice(0, 8)}
                     </span>
-                    <Badge tone="teal">Subject Teacher</Badge>
+                    <div className="flex items-center gap-2">
+                      <Badge tone="teal">Subject Teacher</Badge>
+                      {canDeleteMappings ? (
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          aria-label="Remove subject teacher assignment"
+                          onClick={() => {
+                            setDeleteErr(null);
+                            setDeleteTarget({
+                              kind: 'subjectMapping',
+                              id: m.id,
+                              label: `${classLabelById.get(m.classId) ?? 'Class'} — ${subjectNameById.get(m.subjectId) ?? 'Subject'}`,
+                            });
+                          }}
+                        >
+                          <Trash2 className="h-3.5 w-3.5 text-rose-600" />
+                        </Button>
+                      ) : null}
+                    </div>
                   </div>
                 ))}
                 {(mappings.data ?? []).length === 0 &&
@@ -873,96 +1250,164 @@ export function DirectoryPage() {
             </FieldWrapper>
           </div>
           <div className="grid grid-cols-2 gap-3">
-            <FieldWrapper label="Designation" required error={staffForm.formState.errors.designation?.message}>
-              <Input placeholder="Class Teacher" {...staffForm.register('designation')} />
+            <FieldWrapper label="Phone Number" error={staffForm.formState.errors.phone?.message}>
+              <Input placeholder="+919876543210" {...staffForm.register('phone')} />
             </FieldWrapper>
-            <FieldWrapper label="Primary Role" required>
-              <SelectInput {...staffForm.register('primaryRole')}>
-                <option value="CLASS_TEACHER">Class Teacher</option>
-                <option value="SUBJECT_TEACHER">Subject Teacher</option>
+            <FieldWrapper label="Department (Optional)" error={staffForm.formState.errors.department?.message}>
+              <Input placeholder="e.g. Accounts, Transport, Science" {...staffForm.register('department')} />
+            </FieldWrapper>
+          </div>
+          <div className="grid grid-cols-2 gap-3">
+            <FieldWrapper
+              label="Portal Access Role"
+              required
+              hint="Determines which portal & permissions this employee receives."
+            >
+              <SelectInput
+                value={staffCategory}
+                onChange={(e) => handleStaffCategoryChange(e.target.value as StaffCategoryChoice)}
+              >
+                <option value="TEACHER">Teacher (Class / Subject / Both)</option>
                 <option value="SCHOOL_ADMIN">School Admin</option>
+                <option value="SUB_ADMIN">Sub Admin (Department Scoped)</option>
+                <option value="HR">HR &amp; Payroll</option>
+                <option value="ACADEMIC_COORDINATOR">Academic Coordinator</option>
+                <option value="EXAM_COORDINATOR">Exam Coordinator</option>
+                <option value="ACCOUNTS_STAFF">Accounts Staff</option>
+                <option value="VAN_DRIVER">Van Driver</option>
               </SelectInput>
+            </FieldWrapper>
+            <FieldWrapper
+              label="Job Title"
+              required
+              error={staffForm.formState.errors.designation?.message}
+              hint="HR title on directory & payslips (e.g. Teacher, Senior Lecturer)."
+            >
+              <Input placeholder="e.g. Teacher, Maths Lecturer, Accountant" {...staffForm.register('designation')} />
             </FieldWrapper>
           </div>
 
-          {watchedPrimaryRole === 'CLASS_TEACHER' ? (
-            <div className="space-y-3 rounded-xl border border-teal-100 bg-teal-50/40 p-3">
-              <FieldWrapper
-                label="Class Teacher For (In-Charge Class)"
-                hint="Select which class this teacher manages as Class Teacher."
-              >
-                <SelectInput {...staffForm.register('assignedClassTeacherClassId')}>
-                  <option value="">Assign later</option>
-                  {(classes.data ?? []).map((c) => (
-                    <option key={c.id} value={c.id}>
-                      Grade {c.gradeName}-{c.section}
-                    </option>
-                  ))}
-                </SelectInput>
-              </FieldWrapper>
-              <label className="flex items-center gap-2 text-xs font-medium text-slate-700">
-                <input
-                  type="checkbox"
-                  className="h-4 w-4 accent-teal-700"
-                  {...staffForm.register('secondarySubjectTeacher')}
-                />
-                Grant secondary Subject Teacher switcher access (Dual-Role)
-              </label>
-            </div>
-          ) : null}
+          {isTeacherRole ? (
+            <div className="space-y-3 rounded-xl border border-brand-200 bg-brand-50/60 p-3.5">
+              <div>
+                <p className="text-xs font-semibold text-brand-900">
+                  Teacher Role Assignment
+                </p>
+                <p className="mt-0.5 text-[11px] text-brand-700/80">
+                  Teachers start as faculty — choose whether they act as Subject Teacher, Class Teacher, or both (you can also assign classes later in Teacher Mapping).
+                </p>
+              </div>
+              <div className="grid grid-cols-3 gap-1.5 rounded-lg border border-brand-200 bg-white p-1">
+                {(
+                  [
+                    { id: 'subject_only', label: 'Subject Teacher' },
+                    { id: 'class_only', label: 'Class Teacher' },
+                    { id: 'both', label: 'Both (Class & Subject)' },
+                  ] as const
+                ).map((opt) => (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    onClick={() => handleTeacherModeChange(opt.id)}
+                    className={`rounded-md px-2 py-1.5 text-[11px] font-medium transition cursor-pointer ${
+                      teacherMode === opt.id
+                        ? 'bg-brand-700 font-semibold text-white shadow-xs'
+                        : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900'
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
 
-          {showSubjectField ? (
-            <div className="space-y-3 rounded-xl border border-indigo-100 bg-indigo-50/40 p-3">
-              <FieldWrapper
-                label="Assigned Teaching Subject"
-                required
-                error={staffForm.formState.errors.teachingSubject?.message}
-              >
-                <SelectInput
-                  hasError={Boolean(staffForm.formState.errors.teachingSubject)}
-                  {...staffForm.register('teachingSubject')}
+              {showClassInChargeField ? (
+                <FieldWrapper
+                  label="Class Teacher For (Optional)"
+                  hint="Select an In-Charge class now or assign later in Teacher Mapping."
                 >
-                  <option value="">Select subject</option>
-                  {availableSubjectsEnum.map((subName) => (
-                    <option key={subName} value={subName}>
-                      {subName}
-                    </option>
-                  ))}
-                </SelectInput>
-              </FieldWrapper>
+                  <SelectInput {...staffForm.register('assignedClassTeacherClassId')}>
+                    <option value="">Assign later</option>
+                    {(classes.data ?? []).map((c) => (
+                      <option key={c.id} value={c.id}>
+                        Grade {c.gradeName}-{c.section}
+                      </option>
+                    ))}
+                  </SelectInput>
+                </FieldWrapper>
+              ) : null}
 
-              {(classes.data ?? []).length > 0 ? (
-                <div className="space-y-1.5">
-                  <p className="text-xs font-semibold text-slate-700">
-                    Classes Taught for this Subject
-                  </p>
-                  <div className="flex flex-wrap gap-1.5">
-                    {(classes.data ?? []).map((c) => {
-                      const active = selectedSubjectClassIds.includes(c.id);
-                      return (
-                        <button
-                          key={c.id}
-                          type="button"
-                          onClick={() =>
-                            setSelectedSubjectClassIds((prev) =>
-                              active ? prev.filter((id) => id !== c.id) : [...prev, c.id],
-                            )
-                          }
-                          className={`rounded-lg border px-2.5 py-1 text-xs font-semibold transition cursor-pointer ${
-                            active
-                              ? 'border-indigo-600 bg-indigo-600 text-white'
-                              : 'border-slate-200 bg-white text-slate-700 hover:border-indigo-300'
-                          }`}
-                        >
-                          Grade {c.gradeName}-{c.section}
-                        </button>
-                      );
-                    })}
-                  </div>
+              {showSubjectField ? (
+                <div className="space-y-2.5 border-t border-brand-200/80 pt-2.5">
+                  <FieldWrapper
+                    label="Teaching Subject (Optional)"
+                    error={staffForm.formState.errors.teachingSubject?.message}
+                    hint="Leave unselected to assign subjects later in Teacher Mapping."
+                  >
+                    <SelectInput
+                      hasError={Boolean(staffForm.formState.errors.teachingSubject)}
+                      {...staffForm.register('teachingSubject')}
+                    >
+                      <option value="">Assign subject later</option>
+                      {availableSubjectsEnum.map((subName) => (
+                        <option key={subName} value={subName}>
+                          {subName}
+                        </option>
+                      ))}
+                    </SelectInput>
+                  </FieldWrapper>
+
+                  {(classes.data ?? []).length > 0 ? (
+                    <div className="space-y-1.5">
+                      <p className="text-xs font-medium text-slate-700">
+                        Classes Taught for this Subject (Optional)
+                      </p>
+                      <div className="flex flex-wrap gap-1.5">
+                        {(classes.data ?? []).map((c) => {
+                          const active = selectedSubjectClassIds.includes(c.id);
+                          return (
+                            <button
+                              key={c.id}
+                              type="button"
+                              onClick={() =>
+                                setSelectedSubjectClassIds((prev) =>
+                                  active ? prev.filter((id) => id !== c.id) : [...prev, c.id],
+                                )
+                              }
+                              className={`rounded-md border px-2.5 py-1 text-xs font-medium transition cursor-pointer ${
+                                active
+                                  ? 'border-brand-700 bg-brand-700 text-white'
+                                  : 'border-slate-200 bg-white text-slate-700 hover:border-brand-700/40'
+                              }`}
+                            >
+                              Grade {c.gradeName}-{c.section}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  ) : null}
                 </div>
               ) : null}
             </div>
           ) : null}
+
+          {watchedPrimaryRole === 'SUB_ADMIN' ? (
+            <div className="space-y-2">
+              <SubAdminPermissionsEditor
+                value={watchedDeptPermissions}
+                onChange={(next) =>
+                  staffForm.setValue('departmentPermissions', next, { shouldValidate: true })
+                }
+              />
+              {staffForm.formState.errors.departmentPermissions?.message ? (
+                <p className="text-xs font-medium text-rose-600">
+                  {staffForm.formState.errors.departmentPermissions.message}
+                </p>
+              ) : null}
+            </div>
+          ) : null}
+
+
 
           <div className="grid grid-cols-2 gap-3">
             <FieldWrapper
@@ -983,19 +1428,21 @@ export function DirectoryPage() {
             <div className="grid gap-2 sm:grid-cols-2">
               <FieldWrapper label="Document Type">
                 <SelectInput {...staffForm.register('documentType')}>
-                  <option value="PAN & Aadhaar Verification">PAN &amp; Aadhaar Copy</option>
-                  <option value="Degree / B.Ed Certificate">Degree / B.Ed Certificate</option>
-                  <option value="Experience & Police Verification">Experience &amp; Police Verification</option>
+                  {STAFF_DOCUMENT_TYPE_OPTIONS.map((opt) => (
+                    <option key={opt.value} value={opt.value}>
+                      {opt.label}
+                    </option>
+                  ))}
                 </SelectInput>
               </FieldWrapper>
-              <FieldWrapper label="Attach Staff Documents">
+              <FieldWrapper label="Attach Staff Documents (Neon Storage)">
                 <label className="flex h-10 cursor-pointer items-center justify-center gap-2 rounded-xl border border-dashed border-teal-400 bg-white px-3 text-xs font-semibold text-teal-800 hover:bg-teal-50">
                   <Upload className="h-3.5 w-3.5" />
                   <span>Select PDF / Image</span>
                   <input
                     type="file"
                     multiple
-                    accept=".pdf,.png,.jpg,.jpeg"
+                    accept=".pdf,.png,.jpg,.jpeg,.webp"
                     className="hidden"
                     onChange={(e) => {
                       handleStaffFileChange(e.target.files);
@@ -1005,19 +1452,22 @@ export function DirectoryPage() {
                 </label>
               </FieldWrapper>
             </div>
-            {staffDocs.length > 0 ? (
+            {pendingStaffUploads.length > 0 ? (
               <div className="flex flex-wrap gap-1.5 pt-1">
-                {staffDocs.map((doc, idx) => (
-                  <Badge key={`${doc.name}-${idx}`} tone="emerald" className="pr-1.5">
+                {pendingStaffUploads.map((item, idx) => (
+                  <Badge key={`${item.file.name}-${idx}`} tone="emerald" className="pr-1.5">
                     <span>
-                      {doc.name} ({doc.sizeKb} KB)
+                      {item.title ?? item.documentType}: {item.file.name} (
+                      {Math.max(1, Math.round(item.file.size / 1024))} KB)
                     </span>
                     <button
                       type="button"
                       onClick={() =>
-                        setStaffDocs((prev) => prev.filter((_, itemIdx) => itemIdx !== idx))
+                        setPendingStaffUploads((prev) =>
+                          prev.filter((_, itemIdx) => itemIdx !== idx),
+                        )
                       }
-                      aria-label={`Remove ${doc.name}`}
+                      aria-label={`Remove ${item.file.name}`}
                       className="ml-1 rounded-full p-0.5 text-emerald-800 transition hover:bg-rose-100 hover:text-rose-700 cursor-pointer"
                     >
                       <X className="h-3 w-3" />
@@ -1095,6 +1545,77 @@ export function DirectoryPage() {
           </div>
         </div>
       </Modal>
+
+      {/* Edit Sub-Admin Permissions Modal */}
+      <Modal
+        open={Boolean(editingPermsStaff)}
+        onOpenChange={(o) => !o && setEditingPermsStaff(null)}
+        title={`Sub Admin Permissions — ${editingPermsStaff?.fullName ?? ''}`}
+        description="Grant or revoke department access for this Sub Admin."
+        maxWidth="max-w-xl"
+      >
+        {editingPermsStaff ? (
+          <div className="space-y-4">
+            {editPermsError ? <AlertBanner variant="error" message={editPermsError} /> : null}
+            <FieldWrapper label="Department Label (Optional)">
+              <Input
+                value={editingPermsStaff.department}
+                onChange={(e) =>
+                  setEditingPermsStaff((prev) =>
+                    prev ? { ...prev, department: e.target.value } : null,
+                  )
+                }
+                placeholder="e.g. Operations & Transport"
+              />
+            </FieldWrapper>
+            <SubAdminPermissionsEditor
+              value={editingPermsStaff.permissions}
+              onChange={(next) =>
+                setEditingPermsStaff((prev) => (prev ? { ...prev, permissions: next } : null))
+              }
+            />
+            <div className="flex justify-end gap-2 pt-1">
+              <Button variant="outline" onClick={() => setEditingPermsStaff(null)}>
+                Cancel
+              </Button>
+              <Button
+                isLoading={updatePermsMutation.isPending}
+                onClick={() => void handleSaveSubAdminPerms()}
+              >
+                Save Permissions
+              </Button>
+            </div>
+          </div>
+        ) : null}
+      </Modal>
+
+      <ConfirmDeleteModal
+        open={Boolean(deleteTarget)}
+        onOpenChange={(o) => !o && setDeleteTarget(null)}
+        title={
+          deleteTarget?.kind === 'student'
+            ? 'Delete Student'
+            : deleteTarget?.kind === 'staff'
+              ? 'Delete Staff Member'
+              : 'Remove Teacher Assignment'
+        }
+        itemName={deleteTarget?.label ?? ''}
+        error={deleteErr}
+        isLoading={
+          deleteStudentMutation.isPending ||
+          deleteStaffMutation.isPending ||
+          removeClassTeacherMutation.isPending ||
+          deleteMappingMutation.isPending
+        }
+        onConfirm={handleConfirmDelete}
+      />
+
+      <StaffDocumentsModal
+        staff={docsModalStaff}
+        onOpenChange={(o) => !o && setDocsModalStaff(null)}
+        canManage={canManageTeachersOrStaff}
+        canDelete={canDeleteStaff}
+      />
 
       <CsvBulkImportModal open={csvModalOpen} onOpenChange={setCsvModalOpen} />
     </div>

@@ -1,8 +1,13 @@
 import { useEffect, useState } from 'react';
-import { useForm } from 'react-hook-form';
+import { useForm, useWatch } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { Link, useNavigate } from 'react-router-dom';
-import { BookOpen, Building2, GraduationCap, Link2, Lock, ShieldCheck, Sparkles } from 'lucide-react';
+import {
+  ArrowRight,
+  BookOpen,
+  Building2,
+  ChevronDown,
+} from 'lucide-react';
 import { useAuth } from '@/app/providers/AuthContext';
 import { useTenant } from '@/app/providers/TenantContext';
 import { useToast } from '@/app/providers/ToastContext';
@@ -21,15 +26,13 @@ export function LoginPage() {
   const navigate = useNavigate();
 
   const [formError, setFormError] = useState<string | null>(null);
-  const [loginMode, setLoginMode] = useState<'school' | 'platform'>('school');
-  const effectiveLoginMode: 'school' | 'platform' = isSubdomainFixed ? 'school' : loginMode;
+  const [showSchoolCodeInput, setShowSchoolCodeInput] = useState(false);
 
   const {
     register,
     handleSubmit,
-    setValue,
     setError,
-    watch,
+    control,
     formState: { errors, isSubmitting },
   } = useForm<LoginInput>({
     resolver: zodResolver(loginSchema),
@@ -37,11 +40,10 @@ export function LoginPage() {
       email: '',
       password: '',
       tenantSlug: tenantSlug ?? '',
-      isPlatformOwner: false,
     },
   });
 
-  const watchedSlug = watch('tenantSlug');
+  const watchedSlug = useWatch({ control, name: 'tenantSlug' });
 
   useEffect(() => {
     if (isAuthenticated && activeRole) {
@@ -49,32 +51,12 @@ export function LoginPage() {
     }
   }, [isAuthenticated, activeRole, navigate]);
 
-  const handleModeChange = (mode: 'school' | 'platform') => {
-    if (isSubdomainFixed) return;
-    setLoginMode(mode);
-    setFormError(null);
-    setValue('isPlatformOwner', mode === 'platform');
-  };
-
   const onSubmit = async (values: LoginInput) => {
     setFormError(null);
 
-    const effectiveSlug =
-      effectiveLoginMode === 'platform'
-        ? null
-        : isSubdomainFixed
-          ? tenantSlug
-          : values.tenantSlug?.trim().toLowerCase() || tenantSlug;
+    const effectiveSlug = isSubdomainFixed ? tenantSlug : values.tenantSlug?.trim().toLowerCase() || tenantSlug || null;
 
-    if (effectiveLoginMode === 'school' && !effectiveSlug) {
-      setError('tenantSlug', {
-        type: 'manual',
-        message: 'Enter your school workspace slug (e.g. st-marys-demo)',
-      });
-      return;
-    }
-
-    if (effectiveLoginMode === 'school' && effectiveSlug && effectiveSlug !== tenantSlug) {
+    if (effectiveSlug && effectiveSlug !== tenantSlug) {
       setTenantSlug(effectiveSlug);
     }
 
@@ -83,12 +65,12 @@ export function LoginPage() {
         email: values.email,
         password: values.password,
         tenantSlug: effectiveSlug,
-        skipTenantHeader: effectiveLoginMode === 'platform',
+        skipTenantHeader: !effectiveSlug,
       });
 
       const me = await refreshSession(effectiveSlug);
       if (!me) {
-        setFormError('Session could not be verified. Check your school workspace and try again.');
+        setFormError('Unable to verify a school account. Use your school credentials and check the school code.');
         return;
       }
 
@@ -110,158 +92,59 @@ export function LoginPage() {
   };
 
   return (
-    <div className="grid min-h-dvh lg:grid-cols-12">
-      {/* Left Calm Brand Panel */}
-      <div className="relative hidden flex-col justify-between overflow-hidden bg-teal-900 p-10 text-white lg:col-span-5 lg:flex">
-        <div className="relative z-10 flex items-center gap-3">
-          <div className="flex h-10 w-10 items-center justify-center overflow-hidden rounded-xl bg-white/15 backdrop-blur-xs">
-            {isSubdomainFixed && tenantInfo?.logoUrl ? (
-              <img
-                src={tenantInfo.logoUrl}
-                alt={tenantInfo.name}
-                className="h-full w-full object-cover"
-              />
-            ) : (
-              <GraduationCap className="h-5 w-5 text-teal-100" />
-            )}
-          </div>
-          <div>
-            <p className="text-sm font-bold tracking-wide">
-              {isSubdomainFixed && tenantInfo
-                ? tenantInfo.name
-                : import.meta.env.VITE_APP_NAME || 'Smart School ERP'}
-            </p>
-            <p className="text-xs text-teal-200">
-              {isSubdomainFixed ? 'Official School Portal' : 'Multi-Tenant SaaS Platform'}
-            </p>
-          </div>
-        </div>
-
-        <div className="relative z-10 space-y-6">
-          <div className="inline-flex items-center gap-2 rounded-full border border-teal-700 bg-teal-800/70 px-3 py-1 text-xs font-medium text-teal-100">
-            <Sparkles className="h-3.5 w-3.5 text-amber-300" />
-            AI Adaptive Learning & Zero-Leak Security
-          </div>
-          <h1 className="text-3xl leading-tight font-bold">
-            One calm workspace for your entire school community.
-          </h1>
-          <p className="text-sm leading-relaxed text-teal-100/90">
-            Dedicated schema isolation per school, HttpOnly secure cookies, bias-free fee
-            isolation for teachers, and real-time parent &amp; student PWA workflows.
-          </p>
-
-          <div className="grid gap-3 pt-2 text-xs text-teal-100">
-            <div className="flex items-center gap-2.5 rounded-xl bg-white/10 p-3">
-              <ShieldCheck className="h-4 w-4 shrink-0 text-emerald-300" />
-              <span>HttpOnly Session Cookies — zero tokens stored in browser storage</span>
-            </div>
-            <div className="flex items-center gap-2.5 rounded-xl bg-white/10 p-3">
-              <Building2 className="h-4 w-4 shrink-0 text-amber-300" />
-              <span>Multi-Tenant RBAC across Super Admin, Admin, Teachers, Students &amp; Parents</span>
-            </div>
-          </div>
-        </div>
-
-        <p className="relative z-10 text-xs text-teal-300">
-          Powered by Better Auth &bull; Schema-per-Tenant Architecture
-        </p>
+    <main className="grid min-h-dvh grid-rows-[auto_auto_1fr] bg-white lg:grid-cols-[48%_1fr] lg:grid-rows-[auto_1fr] lg:p-5">
+      <div className="flex items-center justify-center lg:row-span-2 lg:border-r lg:border-hairline lg:px-6">
+        <img
+          src="/login-campus-hd.webp"
+          width={1536}
+          height={1024}
+          alt=""
+          fetchPriority="high"
+          className="h-auto w-[min(90%,27svh)] lg:w-full lg:max-w-[736px]"
+        />
       </div>
-
-      {/* Right Sign-In Card */}
-      <div className="flex items-center justify-center bg-[#f8faf8] p-5 sm:p-10 lg:col-span-7">
-        <div className="w-full max-w-md rounded-2xl border border-slate-200/90 bg-white p-6 shadow-sm sm:p-8">
-          <div className="mb-6 flex items-center justify-between gap-2">
-            <div className="flex items-center gap-2.5 lg:hidden">
-              <div className="flex h-9 w-9 items-center justify-center overflow-hidden rounded-xl bg-teal-700 text-white">
-                {isSubdomainFixed && tenantInfo?.logoUrl ? (
-                  <img
-                    src={tenantInfo.logoUrl}
-                    alt={tenantInfo.name}
-                    className="h-full w-full object-cover"
-                  />
-                ) : (
-                  <GraduationCap className="h-5 w-5" />
-                )}
-              </div>
-              <span className="text-sm font-bold text-slate-900">
-                {isSubdomainFixed && tenantInfo
-                  ? tenantInfo.name
-                  : import.meta.env.VITE_APP_NAME || 'Smart School ERP'}
-              </span>
-            </div>
-
-            {!isSubdomainFixed && effectiveLoginMode === 'school' && tenantInfo ? (
-              <span className="inline-flex items-center gap-1.5 rounded-full bg-teal-50 px-3 py-1 text-xs font-semibold text-teal-800">
-                <Building2 className="h-3.5 w-3.5" />
-                {tenantInfo.name}
-              </span>
-            ) : null}
+      <header className="row-start-1 flex items-center justify-between gap-4 px-5 py-5 sm:px-10 lg:col-start-2 lg:pr-6 lg:pl-12">
+          <div className="flex min-w-0 items-center gap-2.5 font-display text-base font-bold tracking-tight text-brand-900 sm:text-lg">
+            <img
+              src={(isSubdomainFixed && tenantInfo?.logoUrl) || '/pwa-icon.svg'}
+              alt=""
+              className="size-9 shrink-0 object-contain"
+            />
+            {isSubdomainFixed
+              ? tenantInfo?.name ?? tenantSlug ?? 'School Portal'
+              : import.meta.env.VITE_APP_NAME || 'Smart School ERP'}
           </div>
 
-          {isSubdomainFixed ? (
-            <div className="mb-4 flex items-center gap-3 rounded-xl border border-teal-200/80 bg-teal-50/60 px-3.5 py-2.5">
-              <div className="flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-teal-700 text-white">
-                {tenantInfo?.logoUrl ? (
-                  <img
-                    src={tenantInfo.logoUrl}
-                    alt={tenantInfo.name}
-                    className="h-full w-full object-cover"
-                  />
-                ) : (
-                  <Building2 className="h-4 w-4" />
-                )}
-              </div>
-              <div className="min-w-0">
-                <p className="truncate text-sm font-bold text-teal-950">
-                  {tenantInfo?.name ?? tenantSlug ?? 'School Workspace'}
-                </p>
-                <p className="text-[11px] text-teal-800/80">
-                  Admin, Teacher, Student &amp; Parent Sign-In
-                </p>
-              </div>
-            </div>
-          ) : null}
-
-          <h2 className="text-xl font-bold text-slate-900">
-            {isSubdomainFixed ? 'Sign in to your account' : 'Sign in to your portal'}
-          </h2>
-          <p className="mt-1 text-xs text-slate-500">
-            Your role and school modules load automatically after sign-in.
+            <a
+              href="/docs"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex shrink-0 items-center gap-2 text-[13px] font-medium text-slate-600 hover:text-teal-700 hover:underline"
+            >
+              <BookOpen className="h-3.5 w-3.5" />
+              User guide
+            </a>
+      </header>
+      <div className="flex items-center justify-center px-6 py-8 sm:px-12 lg:pb-16">
+        <div className="w-full max-w-[410px]">
+          <h1 className="font-display text-[32px] leading-tight font-semibold tracking-[-0.045em] text-brand-900 sm:text-[38px]">
+            Welcome back
+          </h1>
+          <p className="mt-2 text-sm text-slate-600">
+            Enter your school email and password to sign in.
           </p>
 
-          {/* Portal Type Toggle (hidden on school subdomains) */}
-          {!isSubdomainFixed ? (
-            <div className="mt-5 grid grid-cols-2 gap-1.5 rounded-xl bg-slate-100 p-1">
-              <button
-                type="button"
-                onClick={() => handleModeChange('school')}
-                className={`rounded-lg py-2 text-xs font-semibold transition cursor-pointer ${
-                  effectiveLoginMode === 'school'
-                    ? 'bg-white text-teal-900 shadow-xs'
-                    : 'text-slate-600 hover:text-slate-900'
-                }`}
-              >
-                School Portal
-              </button>
-              <button
-                type="button"
-                onClick={() => handleModeChange('platform')}
-                className={`rounded-lg py-2 text-xs font-semibold transition cursor-pointer ${
-                  effectiveLoginMode === 'platform'
-                    ? 'bg-white text-teal-900 shadow-xs'
-                    : 'text-slate-600 hover:text-slate-900'
-                }`}
-              >
-                Super Admin (SaaS)
-              </button>
-            </div>
-          ) : null}
+          {!isSubdomainFixed && tenantInfo && (
+            <p className="mt-4 flex items-center gap-2 text-sm font-medium text-brand-700">
+              <Building2 className="size-4 shrink-0" />
+              {tenantInfo.name}
+            </p>
+          )}
 
-          <form onSubmit={handleSubmit(onSubmit)} className="mt-5 space-y-4" noValidate>
+          <form onSubmit={handleSubmit(onSubmit)} className="mt-6 space-y-5 [&_input]:h-12 [&_input]:bg-white [&_input]:text-base sm:[&_input]:text-sm [&_label]:text-sm" noValidate>
             {formError ? <AlertBanner variant="error" message={formError} /> : null}
-            {effectiveLoginMode === 'school' &&
-            tenantError &&
-            (isSubdomainFixed || watchedSlug === tenantSlug) ? (
+            {tenantError &&
+            (isSubdomainFixed || (showSchoolCodeInput && watchedSlug === tenantSlug)) ? (
               <AlertBanner
                 variant="warning"
                 title="School Workspace Lookup"
@@ -269,44 +152,38 @@ export function LoginPage() {
               />
             ) : null}
 
-            {effectiveLoginMode === 'school' ? (
-              !isSubdomainFixed ? (
-                <FieldWrapper
-                  label="School Workspace Slug"
-                  htmlFor="tenantSlug"
-                  required
-                  error={errors.tenantSlug?.message}
-                  hint="Used as X-Tenant-Slug on localhost & PWA (e.g. st-marys-demo)."
-                >
-                  <div className="flex gap-2">
-                    <Input
-                      id="tenantSlug"
-                      placeholder="st-marys-demo"
-                      hasError={Boolean(errors.tenantSlug)}
-                      {...register('tenantSlug')}
-                    />
-                    <Button
-                      type="button"
-                      variant="outline"
-                      onClick={() => {
-                        const slug = watchedSlug?.trim().toLowerCase();
-                        if (slug) setTenantSlug(slug);
-                      }}
-                    >
-                      Verify
-                    </Button>
-                  </div>
-                </FieldWrapper>
-              ) : null
-            ) : (
-              <div className="flex items-center gap-2 rounded-xl border border-teal-200/80 bg-teal-50/60 px-3.5 py-2.5 text-xs text-teal-900">
-                <Lock className="h-4 w-4 shrink-0 text-teal-700" />
-                <span>Platform Owner mode connects across all onboarded school tenants.</span>
-              </div>
-            )}
+            {!isSubdomainFixed && showSchoolCodeInput ? (
+              <FieldWrapper
+                label="School code (optional)"
+                htmlFor="tenantSlug"
+                error={errors.tenantSlug?.message}
+                hint="Use this to select a specific school before signing in."
+              >
+                <div className="flex gap-2">
+                  <Input
+                    id="tenantSlug"
+                    placeholder="e.g. st-marys-demo"
+                    hasError={Boolean(errors.tenantSlug)}
+                    {...register('tenantSlug')}
+                  />
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="lg"
+                    className="h-12"
+                    onClick={() => {
+                      const slug = watchedSlug?.trim().toLowerCase();
+                      if (slug) setTenantSlug(slug);
+                    }}
+                  >
+                    Verify
+                  </Button>
+                </div>
+              </FieldWrapper>
+            ) : null}
 
             <FieldWrapper
-              label="Email Address"
+              label="Email address"
               htmlFor="email"
               required
               error={errors.email?.message}
@@ -315,11 +192,7 @@ export function LoginPage() {
                 id="email"
                 type="email"
                 autoComplete="email"
-                placeholder={
-                  effectiveLoginMode === 'platform'
-                    ? 'owner@schoolerp.com'
-                    : 'you@school.edu.in'
-                }
+                placeholder="you@school.edu.in"
                 hasError={Boolean(errors.email)}
                 {...register('email')}
               />
@@ -340,44 +213,43 @@ export function LoginPage() {
               />
             </FieldWrapper>
 
-            <Button type="submit" className="w-full" size="lg" isLoading={isSubmitting}>
-              Sign In Securely
+            <Button type="submit" className="h-12 w-full" size="lg" isLoading={isSubmitting}>
+              Sign in <ArrowRight className="ml-1 size-4" />
             </Button>
 
-            {effectiveLoginMode === 'school' ? (
-              <div className="space-y-2 border-t border-slate-100 pt-3 text-center">
-                <div>
+              <div className="space-y-6 text-center">
+                {!isSubdomainFixed ? (
+                  <div className="w-full">
+                    <button
+                      type="button"
+                      aria-expanded={showSchoolCodeInput}
+                      onClick={() => setShowSchoolCodeInput((v) => !v)}
+                      className="inline-flex cursor-pointer items-center gap-1.5 text-[13px] font-medium text-slate-600 hover:text-brand-700"
+                    >
+                      {showSchoolCodeInput
+                        ? 'Hide school code'
+                        : 'Use a school code'}
+                      <ChevronDown className={showSchoolCodeInput ? 'size-4 rotate-180' : 'size-4'} />
+                    </button>
+                  </div>
+                ) : null}
+                <div className="border-t border-slate-200 pt-5 text-sm text-slate-600">
+                  Have an invite code?{' '}
                   <Link
                     to={
                       isSubdomainFixed
                         ? '/join'
                         : `/join${(watchedSlug?.trim().toLowerCase() || tenantSlug) ? `?tenant=${encodeURIComponent(watchedSlug?.trim().toLowerCase() || tenantSlug || '')}` : ''}`
                     }
-                    className="inline-flex items-center gap-1.5 text-xs font-semibold text-teal-700 hover:text-teal-800 hover:underline"
+                    className="font-semibold text-brand-700 hover:text-teal-800 hover:underline"
                   >
-                    <Link2 className="h-3.5 w-3.5" />
-                    Have a school invite code? Self-register here
+                    Join your school
                   </Link>
                 </div>
-                <div>
-                  <a
-                    href={
-                      import.meta.env.VITE_HELP_GUIDE_URL ||
-                      'https://app.notion.com/p/Smart-School-ERP-Platform-User-Guide-430aeaf27bbb813dab22c2e75d0c1282?source=copy_link'
-                    }
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-500 hover:text-teal-700 hover:underline"
-                  >
-                    <BookOpen className="h-3.5 w-3.5" />
-                    New here? Read the Platform User Guide
-                  </a>
-                </div>
               </div>
-            ) : null}
           </form>
         </div>
       </div>
-    </div>
+    </main>
   );
 }

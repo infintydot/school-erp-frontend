@@ -13,9 +13,10 @@ export function StudentAiNotesPage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        title="★ AI Smart Notes"
-        subtitle="Automatically adapts to your recent exam scores: crisp keyword flowcharts for <40 scores, tough HOTS challenges for 90+ achievers."
-        badge={<Badge tone="indigo">Adaptive AI Edge</Badge>}
+        eyebrow="Study Tools"
+        title="AI Smart Notes"
+        subtitle="Personalized revision guides and challenge problems tailored to your recent assessment scores."
+        badge={<Badge tone="teal">Adaptive Study</Badge>}
       />
 
       {aiNotes.error ? (

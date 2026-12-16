@@ -1,7 +1,13 @@
+import { STAFF_ROLES, type StaffRole } from '@/shared/types/auth';
 import type {
   BulkStaffRowPayload,
   BulkStudentRowPayload,
 } from '../types/onboardingTypes';
+
+const STAFF_ROLE_SET: ReadonlySet<string> = new Set(STAFF_ROLES);
+function isStaffRole(val: string): val is StaffRole {
+  return STAFF_ROLE_SET.has(val);
+}
 
 /**
  * Lightweight RFC-4180 CSV parser (handles quoted commas, escaped quotes, CRLF/LF).
@@ -95,10 +101,7 @@ export function mapCsvToStaffRows(records: Array<Record<string, string>>): {
     const email = (rec.email || rec.workemail || '').toLowerCase();
     const designation = rec.designation || rec.title || 'Teacher';
     const rawRole = (rec.primaryrole || rec.role || 'SUBJECT_TEACHER').toUpperCase();
-    const primaryRole: BulkStaffRowPayload['primaryRole'] =
-      rawRole === 'SCHOOL_ADMIN' || rawRole === 'CLASS_TEACHER' || rawRole === 'SUBJECT_TEACHER'
-        ? rawRole
-        : 'SUBJECT_TEACHER';
+    const primaryRole: StaffRole = isStaffRole(rawRole) ? rawRole : 'SUBJECT_TEACHER';
 
     if (!employeeCode || !fullName || !email) {
       parseErrors.push(`Row ${rowNum}: Missing required employeeCode, fullName, or email.`);
@@ -108,10 +111,7 @@ export function mapCsvToStaffRows(records: Array<Record<string, string>>): {
     const secondaryRaw = (rec.secondaryroles || '')
       .split(/[;|]/)
       .map((s) => s.trim().toUpperCase())
-      .filter(
-        (s): s is 'SCHOOL_ADMIN' | 'CLASS_TEACHER' | 'SUBJECT_TEACHER' =>
-          s === 'SCHOOL_ADMIN' || s === 'CLASS_TEACHER' || s === 'SUBJECT_TEACHER',
-      );
+      .filter(isStaffRole);
 
     validRows.push({
       employeeCode,

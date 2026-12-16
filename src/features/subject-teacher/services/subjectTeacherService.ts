@@ -50,20 +50,10 @@ export const subjectTeacherService = {
     return extractList<TeacherExamItem>(raw, ['exams', 'items']);
   },
 
-  async createHomework(payload: {
-    classId: string;
-    subjectId: string;
-    title: string;
-    description: string;
-    dueDate: string;
-  }): Promise<{ id: string; title: string; dueDate: string; description: string }> {
-    return apiRequest<{ id: string; title: string; dueDate: string; description: string }>(
-      API_ENDPOINTS.teachers.homework,
-      {
-        method: 'POST',
-        body: payload,
-      },
-    );
+  async deleteExam(examId: string): Promise<void> {
+    await apiRequest<unknown>(API_ENDPOINTS.teachers.examDetail(examId), {
+      method: 'DELETE',
+    });
   },
 
   async saveBulkMarks(payload: BulkMarksInput): Promise<void> {
@@ -157,6 +147,12 @@ export const subjectTeacherService = {
     await apiRequest<unknown>(API_ENDPOINTS.teachers.syllabusDetail(id), {
       method: 'PATCH',
       body: { status },
+    });
+  },
+
+  async deleteSyllabusChapter(id: string): Promise<void> {
+    await apiRequest<unknown>(API_ENDPOINTS.teachers.syllabusDetail(id), {
+      method: 'DELETE',
     });
   },
 

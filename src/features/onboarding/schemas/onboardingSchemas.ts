@@ -1,10 +1,11 @@
 import { z } from 'zod';
+import { STAFF_ROLES } from '@/shared/types/auth';
 
 export const createInviteSchema = z.object({
   targetType: z.enum(['staff', 'student']),
   label: z.string().trim().min(2, 'Enter a short label (e.g. Grade 10-A Admissions)'),
   classId: z.string().optional(),
-  defaultRole: z.enum(['SCHOOL_ADMIN', 'CLASS_TEACHER', 'SUBJECT_TEACHER']).optional(),
+  defaultRole: z.enum(STAFF_ROLES).optional(),
   maxUses: z.number().int().min(1).max(2000).optional(),
   expiresInDays: z.number().int().min(1).max(90),
 });

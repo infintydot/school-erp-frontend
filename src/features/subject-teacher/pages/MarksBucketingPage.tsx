@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { Save, Sparkles, TrendingUp } from 'lucide-react';
+import { useAuth } from '@/app/providers/AuthContext';
 import { useToast } from '@/app/providers/ToastContext';
 import { getSafeErrorMessage } from '@/api/errors';
 import { useStudentsList } from '@/features/school-admin/hooks/useSchoolAdmin';
@@ -14,9 +15,14 @@ import { useCreatedExams, useExamBucketing, useSaveBulkMarks } from '../hooks/us
 import { bulkMarksSchema } from '../schemas/subjectTeacherSchemas';
 
 export function MarksBucketingPage() {
+  const { activeRole } = useAuth();
   const { toast } = useToast();
   const [searchParams] = useSearchParams();
   const initialExamId = searchParams.get('examId') ?? '';
+  const createExamPath =
+    activeRole === 'EXAM_COORDINATOR' || activeRole === 'SCHOOL_ADMIN' || activeRole === 'SUB_ADMIN'
+      ? '/school-admin/exams'
+      : '/subject-teacher';
 
   const exams = useCreatedExams();
   const students = useStudentsList();
@@ -82,8 +88,16 @@ export function MarksBucketingPage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Excel-Style Bulk Marks & Smart Bucketing"
-        subtitle="Rapidly enter student scores; automatically classifies Weak (<40), Average (40–89), and High (90+)."
+        eyebrow="Assessment Analytics"
+        title="Marks Entry & Smart Grouping"
+        subtitle="Enter student scores to classify Weak (<40), Average (40–89), and High (90+) performance tiers."
+        actions={
+          <Link to={createExamPath}>
+            <Button size="sm" variant="outline">
+              Manage Exams →
+            </Button>
+          </Link>
+        }
       />
 
       {errBanner ? <AlertBanner variant="error" message={errBanner} /> : null}

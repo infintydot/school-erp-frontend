@@ -21,16 +21,16 @@ export function Modal({
   return (
     <DialogPrimitive.Root open={open} onOpenChange={onOpenChange}>
       <DialogPrimitive.Portal>
-        <DialogPrimitive.Overlay className="fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-[1px]" />
+        <DialogPrimitive.Overlay className="fixed inset-0 z-50 bg-slate-950/35 backdrop-blur-[2px]" />
         <DialogPrimitive.Content
           className={cn(
-            'fixed top-1/2 left-1/2 z-50 max-h-[90dvh] w-[calc(100%-2rem)] -translate-x-1/2 -translate-y-1/2 overflow-y-auto rounded-2xl border border-slate-200 bg-white p-6 shadow-xl focus:outline-none',
+            'fixed top-1/2 left-1/2 z-50 max-h-[90dvh] w-[calc(100%-2rem)] -translate-x-1/2 -translate-y-1/2 overflow-y-auto rounded-xl border border-hairline bg-white p-6 shadow-[0_20px_50px_rgba(16,24,40,0.16)] focus:outline-none',
             maxWidth,
           )}
         >
-          <div className="mb-4 flex items-start justify-between gap-4">
+          <div className="mb-4 flex items-start justify-between gap-4 border-b border-slate-100 pb-3.5">
             <div>
-              <DialogPrimitive.Title className="text-lg font-bold text-slate-900">
+              <DialogPrimitive.Title className="text-base font-semibold tracking-[-0.015em] text-slate-900">
                 {title}
               </DialogPrimitive.Title>
               {description ? (
@@ -41,7 +41,7 @@ export function Modal({
             </div>
             <DialogPrimitive.Close
               aria-label="Close modal"
-              className="rounded-lg p-1.5 text-slate-400 transition hover:bg-slate-100 hover:text-slate-700"
+              className="rounded-lg p-1.5 text-slate-400 transition hover:bg-slate-100 hover:text-slate-700 cursor-pointer"
             >
               <X className="h-4 w-4" />
             </DialogPrimitive.Close>

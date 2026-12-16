@@ -1,6 +1,13 @@
-import { forwardRef, useState, type InputHTMLAttributes, type SelectHTMLAttributes, type TextareaHTMLAttributes, type ReactNode } from 'react';
+import {
+  forwardRef,
+  useState,
+  type InputHTMLAttributes,
+  type ReactNode,
+  type SelectHTMLAttributes,
+  type TextareaHTMLAttributes,
+} from 'react';
 import * as LabelPrimitive from '@radix-ui/react-label';
-import { Eye, EyeOff } from 'lucide-react';
+import { ChevronDown, Eye, EyeOff } from 'lucide-react';
 import { cn } from '@/shared/lib/cn';
 
 export function FieldWrapper({
@@ -22,7 +29,7 @@ export function FieldWrapper({
     <div className="space-y-1.5">
       <LabelPrimitive.Root
         htmlFor={htmlFor}
-        className="block text-xs font-semibold tracking-wide text-slate-700"
+        className="block text-[13px] font-medium text-slate-700"
       >
         {label}
         {required ? <span className="ml-0.5 text-rose-600">*</span> : null}
@@ -33,11 +40,18 @@ export function FieldWrapper({
           {error}
         </p>
       ) : hint ? (
-        <p className="text-xs text-slate-500">{hint}</p>
+        <p className="text-[11px] leading-snug text-slate-500">{hint}</p>
       ) : null}
     </div>
   );
 }
+
+const controlBase =
+  'flex w-full rounded-lg border bg-white text-[13px] text-slate-900 placeholder:text-slate-500 shadow-[0_1px_2px_rgba(16,24,40,0.03)] transition focus:outline-none focus:ring-2 disabled:cursor-not-allowed disabled:bg-slate-50 disabled:text-slate-500';
+
+const controlValid =
+  'border-slate-300 focus:border-brand-700 focus:ring-brand-700/15 hover:border-slate-400';
+const controlError = 'border-rose-400 focus:border-rose-500 focus:ring-rose-200';
 
 export interface InputProps extends InputHTMLAttributes<HTMLInputElement> {
   hasError?: boolean;
@@ -48,14 +62,7 @@ export const Input = forwardRef<HTMLInputElement, InputProps>(
     return (
       <input
         ref={ref}
-        className={cn(
-          'flex h-10 w-full rounded-xl border bg-white px-3.5 py-2 text-sm text-slate-900 placeholder:text-slate-400 transition focus:outline-none focus:ring-2',
-          hasError
-            ? 'border-rose-400 focus:border-rose-500 focus:ring-rose-200'
-            : 'border-slate-200 focus:border-teal-600 focus:ring-teal-100',
-          'disabled:cursor-not-allowed disabled:bg-slate-50 disabled:text-slate-500',
-          className,
-        )}
+        className={cn(controlBase, 'h-9 px-3 py-1.5', hasError ? controlError : controlValid, className)}
         {...props}
       />
     );
@@ -72,11 +79,9 @@ export const PasswordInput = forwardRef<HTMLInputElement, Omit<InputProps, 'type
           ref={ref}
           type={visible ? 'text' : 'password'}
           className={cn(
-            'flex h-10 w-full rounded-xl border bg-white py-2 pr-10 pl-3.5 text-sm text-slate-900 placeholder:text-slate-400 transition focus:outline-none focus:ring-2',
-            hasError
-              ? 'border-rose-400 focus:border-rose-500 focus:ring-rose-200'
-              : 'border-slate-200 focus:border-teal-600 focus:ring-teal-100',
-            'disabled:cursor-not-allowed disabled:bg-slate-50 disabled:text-slate-500',
+            controlBase,
+            'h-9 py-1.5 pr-9 pl-3',
+            hasError ? controlError : controlValid,
             className,
           )}
           {...props}
@@ -85,9 +90,9 @@ export const PasswordInput = forwardRef<HTMLInputElement, Omit<InputProps, 'type
           type="button"
           onClick={() => setVisible((v) => !v)}
           aria-label={visible ? 'Hide password' : 'Show password'}
-          className="absolute top-1/2 right-2.5 -translate-y-1/2 rounded-lg p-1 text-slate-400 transition hover:bg-slate-100 hover:text-slate-700 cursor-pointer"
+          className="absolute top-1/2 right-2 -translate-y-1/2 rounded-md p-1 text-slate-400 transition hover:bg-slate-100 hover:text-slate-700 cursor-pointer"
         >
-          {visible ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+          {visible ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
         </button>
       </div>
     );
@@ -105,11 +110,9 @@ export const Textarea = forwardRef<HTMLTextAreaElement, TextareaProps>(
       <textarea
         ref={ref}
         className={cn(
-          'flex min-h-24 w-full rounded-xl border bg-white px-3.5 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 transition focus:outline-none focus:ring-2',
-          hasError
-            ? 'border-rose-400 focus:border-rose-500 focus:ring-rose-200'
-            : 'border-slate-200 focus:border-teal-600 focus:ring-teal-100',
-          'disabled:cursor-not-allowed disabled:bg-slate-50 disabled:text-slate-500',
+          controlBase,
+          'min-h-22 px-3 py-2',
+          hasError ? controlError : controlValid,
           className,
         )}
         {...props}
@@ -126,20 +129,21 @@ export interface SelectInputProps extends SelectHTMLAttributes<HTMLSelectElement
 export const SelectInput = forwardRef<HTMLSelectElement, SelectInputProps>(
   ({ className, hasError, children, ...props }, ref) => {
     return (
-      <select
-        ref={ref}
-        className={cn(
-          'flex h-10 w-full rounded-xl border bg-white px-3 py-2 text-sm text-slate-900 transition focus:outline-none focus:ring-2',
-          hasError
-            ? 'border-rose-400 focus:border-rose-500 focus:ring-rose-200'
-            : 'border-slate-200 focus:border-teal-600 focus:ring-teal-100',
-          'disabled:cursor-not-allowed disabled:bg-slate-50 disabled:text-slate-500',
-          className,
-        )}
-        {...props}
-      >
-        {children}
-      </select>
+      <div className="relative">
+        <select
+          ref={ref}
+          className={cn(
+            controlBase,
+            'h-9 appearance-none pr-8 pl-3 py-1.5 cursor-pointer',
+            hasError ? controlError : controlValid,
+            className,
+          )}
+          {...props}
+        >
+          {children}
+        </select>
+        <ChevronDown className="pointer-events-none absolute top-1/2 right-2.5 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
+      </div>
     );
   },
 );

@@ -55,8 +55,9 @@ export async function apiRequest<T>(path: string, options: ApiRequestOptions = {
     });
   }
 
+  const isFormData = typeof FormData !== 'undefined' && options.body instanceof FormData;
   const headers = new Headers(options.headers);
-  if (options.body !== undefined && !headers.has('Content-Type')) {
+  if (options.body !== undefined && !isFormData && !headers.has('Content-Type')) {
     headers.set('Content-Type', 'application/json');
   }
   if (!headers.has('Accept')) {
@@ -76,7 +77,12 @@ export async function apiRequest<T>(path: string, options: ApiRequestOptions = {
       ...options,
       headers,
       credentials: 'include',
-      body: options.body !== undefined ? JSON.stringify(options.body) : undefined,
+      body:
+        options.body !== undefined
+          ? isFormData
+            ? (options.body as FormData)
+            : JSON.stringify(options.body)
+          : undefined,
     });
   } catch {
     throw new ApiError({

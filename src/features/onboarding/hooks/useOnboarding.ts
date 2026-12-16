@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { schoolAdminKeys } from '@/features/school-admin/hooks/useSchoolAdmin';
+import type { StaffRole } from '@/shared/types/auth';
 import type { CreateInviteInput } from '../schemas/onboardingSchemas';
 import { onboardingService } from '../services/onboardingService';
 import type {
@@ -64,6 +65,14 @@ export function useRevokeInvite() {
   });
 }
 
+export function useDeleteInvite() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (inviteId: string) => onboardingService.deleteInvite(inviteId),
+    onSuccess: () => void qc.invalidateQueries({ queryKey: onboardingKeys.invites }),
+  });
+}
+
 export function useReviewOnboardingRequest() {
   const qc = useQueryClient();
   return useMutation({
@@ -75,8 +84,8 @@ export function useReviewOnboardingRequest() {
       payload: {
         decision: 'approved' | 'rejected';
         rejectionReason?: string;
-        primaryRole?: 'SCHOOL_ADMIN' | 'CLASS_TEACHER' | 'SUBJECT_TEACHER';
-        secondaryRoles?: ('SCHOOL_ADMIN' | 'CLASS_TEACHER' | 'SUBJECT_TEACHER')[];
+        primaryRole?: StaffRole;
+        secondaryRoles?: StaffRole[];
         classId?: string | null;
         rollNumber?: string | null;
       };

@@ -11,6 +11,7 @@ import {
   X,
 } from 'lucide-react';
 import { getSafeErrorMessage } from '@/api/errors';
+import { useAuth } from '@/app/providers/AuthContext';
 import { useTenant } from '@/app/providers/TenantContext';
 import { useToast } from '@/app/providers/ToastContext';
 import { useClasses } from '@/features/school-admin/hooks/useSchoolAdmin';
@@ -22,8 +23,15 @@ import { EmptyState, SkeletonBlock } from '@/shared/components/ui/DataDisplay';
 import { FieldWrapper, Input, SelectInput } from '@/shared/components/ui/FormControls';
 import { formatDateShort, formatDateTime } from '@/shared/lib/formatters';
 import {
+  STAFF_ROLES,
+  canDeleteImportant,
+  getRoleLabel,
+  type StaffRole,
+} from '@/shared/types/auth';
+import {
   useBulkApproveRequests,
   useCreateInvite,
+  useDeleteInvite,
   useOnboardingInvites,
   useOnboardingRequests,
   useReviewOnboardingRequest,
@@ -36,9 +44,11 @@ export function OnboardingHubPanel({
 }: {
   mode: 'admin' | 'class-teacher';
 }) {
+  const { user } = useAuth();
   const { toast } = useToast();
   const { tenantSlug, isSubdomainFixed } = useTenant();
   const classes = useClasses();
+  const canDeleteInvites = canDeleteImportant(user, 'directory', 'teachers');
 
   const [statusFilter, setStatusFilter] = useState<OnboardingRequestStatus>('pending');
   const [targetType, setTargetType] = useState<'staff' | 'student'>(
@@ -46,11 +56,12 @@ export function OnboardingHubPanel({
   );
   const [label, setLabel] = useState('');
   const [classId, setClassId] = useState('');
-  const [defaultRole, setDefaultRole] = useState<'SUBJECT_TEACHER' | 'CLASS_TEACHER'>('SUBJECT_TEACHER');
+  const [defaultRole, setDefaultRole] = useState<StaffRole>('SUBJECT_TEACHER');
   const [maxUses, setMaxUses] = useState('');
   const [expiresInDays, setExpiresInDays] = useState(14);
   const [inviteErr, setInviteErr] = useState<string | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [assignClassByReqId, setAssignClassByReqId] = useState<Record<string, string>>({});
 
   const invitesQuery = useOnboardingInvites();
   const requestsQuery = useOnboardingRequests({
@@ -60,6 +71,7 @@ export function OnboardingHubPanel({
 
   const createInvite = useCreateInvite();
   const revokeInvite = useRevokeInvite();
+  const deleteInvite = useDeleteInvite();
   const reviewRequest = useReviewOnboardingRequest();
   const bulkApprove = useBulkApproveRequests();
 
@@ -92,7 +104,12 @@ export function OnboardingHubPanel({
       const created = await createInvite.mutateAsync({
         targetType: effectiveType,
         label: effectiveLabel,
-        classId: effectiveType === 'student' && classId ? classId : undefined,
+        classId:
+          (effectiveType === 'student' ||
+            (effectiveType === 'staff' && defaultRole === 'CLASS_TEACHER')) &&
+          classId
+            ? classId
+            : undefined,
         defaultRole: effectiveType === 'staff' ? defaultRole : undefined,
         maxUses: maxUses.trim() ? Number(maxUses) : undefined,
         expiresInDays,
@@ -109,9 +126,19 @@ export function OnboardingHubPanel({
     }
   };
 
-  const handleReview = async (requestId: string, decision: 'approved' | 'rejected') => {
+  const handleReview = async (
+    requestId: string,
+    decision: 'approved' | 'rejected',
+    selectedClassId?: string,
+  ) => {
     try {
-      await reviewRequest.mutateAsync({ requestId, payload: { decision } });
+      await reviewRequest.mutateAsync({
+        requestId,
+        payload: {
+          decision,
+          ...(decision === 'approved' && selectedClassId ? { classId: selectedClassId } : {}),
+        },
+      });
       toast({
         title: decision === 'approved' ? 'Registration Approved' : 'Registration Rejected',
         description:
@@ -178,12 +205,13 @@ export function OnboardingHubPanel({
                   <FieldWrapper label="Default Role">
                     <SelectInput
                       value={defaultRole}
-                      onChange={(e) =>
-                        setDefaultRole(e.target.value as 'SUBJECT_TEACHER' | 'CLASS_TEACHER')
-                      }
+                      onChange={(e) => setDefaultRole(e.target.value as StaffRole)}
                     >
-                      <option value="SUBJECT_TEACHER">Subject Teacher</option>
-                      <option value="CLASS_TEACHER">Class Teacher</option>
+                      {STAFF_ROLES.map((role) => (
+                        <option key={role} value={role}>
+                          {getRoleLabel(role)}
+                        </option>
+                      ))}
                     </SelectInput>
                   </FieldWrapper>
                 ) : (
@@ -211,6 +239,19 @@ export function OnboardingHubPanel({
                 </SelectInput>
               </FieldWrapper>
             )}
+
+            {mode === 'admin' && targetType === 'staff' && defaultRole === 'CLASS_TEACHER' ? (
+              <FieldWrapper label="Assign Class In-Charge (Optional)">
+                <SelectInput value={classId} onChange={(e) => setClassId(e.target.value)}>
+                  <option value="">Assign later in Academics / Mapping</option>
+                  {(classes.data ?? []).map((c) => (
+                    <option key={c.id} value={c.id}>
+                      Grade {c.gradeName}-{c.section}
+                    </option>
+                  ))}
+                </SelectInput>
+              </FieldWrapper>
+            ) : null}
 
             <FieldWrapper label="Link Label">
               <Input
@@ -279,39 +320,61 @@ export function OnboardingHubPanel({
                       {inv.maxUses ? ` / ${inv.maxUses}` : ''} • Expires:{' '}
                       {formatDateShort(inv.expiresAt)}
                     </p>
-                    {inv.isActive ? (
-                      <div className="flex flex-wrap gap-1.5 pt-1">
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          onClick={() => void copyText(`url-${inv.id}`, url, 'Invite link copied!')}
-                        >
-                          {copiedId === `url-${inv.id}` ? (
-                            <Check className="h-3 w-3 text-emerald-600" />
-                          ) : (
-                            <Copy className="h-3 w-3" />
-                          )}
-                          Copy Link
-                        </Button>
-                        <Button
-                          size="sm"
-                          variant="secondary"
-                          onClick={() =>
-                            void copyText(`wa-${inv.id}`, whatsappMsg, 'WhatsApp message copied!')
-                          }
-                        >
-                          <Share2 className="h-3 w-3" /> WhatsApp Text
-                        </Button>
+                    <div className="flex flex-wrap gap-1.5 pt-1">
+                      {inv.isActive ? (
+                        <>
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            onClick={() => void copyText(`url-${inv.id}`, url, 'Invite link copied!')}
+                          >
+                            {copiedId === `url-${inv.id}` ? (
+                              <Check className="h-3 w-3 text-emerald-600" />
+                            ) : (
+                              <Copy className="h-3 w-3" />
+                            )}
+                            Copy Link
+                          </Button>
+                          <Button
+                            size="sm"
+                            variant="secondary"
+                            onClick={() =>
+                              void copyText(`wa-${inv.id}`, whatsappMsg, 'WhatsApp message copied!')
+                            }
+                          >
+                            <Share2 className="h-3 w-3" /> WhatsApp Text
+                          </Button>
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            onClick={() => void revokeInvite.mutateAsync(inv.id)}
+                          >
+                            Revoke
+                          </Button>
+                        </>
+                      ) : null}
+                      {canDeleteInvites ? (
                         <Button
                           size="sm"
                           variant="ghost"
-                          onClick={() => void revokeInvite.mutateAsync(inv.id)}
-                          aria-label="Revoke invite"
+                          onClick={async () => {
+                            try {
+                              await deleteInvite.mutateAsync(inv.id);
+                              toast({ title: 'Invite deleted', variant: 'success' });
+                            } catch (err) {
+                              toast({
+                                title: 'Delete failed',
+                                description: getSafeErrorMessage(err),
+                                variant: 'error',
+                              });
+                            }
+                          }}
+                          aria-label="Delete invite"
                         >
                           <Trash2 className="h-3 w-3 text-rose-600" />
                         </Button>
-                      </div>
-                    ) : null}
+                      ) : null}
+                    </div>
                   </div>
                 );
               })
@@ -411,11 +474,34 @@ export function OnboardingHubPanel({
                       </p>
                     </div>
                     {req.status === 'pending' ? (
-                      <div className="flex items-center gap-1.5">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        {req.targetType === 'staff' && !req.classId ? (
+                          <SelectInput
+                            aria-label={`Assign class for ${req.applicantName}`}
+                            value={assignClassByReqId[req.id] ?? ''}
+                            onChange={(e) =>
+                              setAssignClassByReqId((prev) => ({ ...prev, [req.id]: e.target.value }))
+                            }
+                            className="h-8 w-40 text-xs"
+                          >
+                            <option value="">Assign Class (Opt.)</option>
+                            {(classes.data ?? []).map((c) => (
+                              <option key={c.id} value={c.id}>
+                                Grade {c.gradeName}-{c.section}
+                              </option>
+                            ))}
+                          </SelectInput>
+                        ) : null}
                         <Button
                           size="sm"
                           isLoading={reviewRequest.isPending}
-                          onClick={() => void handleReview(req.id, 'approved')}
+                          onClick={() =>
+                            void handleReview(
+                              req.id,
+                              'approved',
+                              assignClassByReqId[req.id] || undefined,
+                            )
+                          }
                         >
                           <Check className="h-3.5 w-3.5" /> Approve
                         </Button>

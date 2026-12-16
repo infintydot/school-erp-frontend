@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
-import { Star } from 'lucide-react';
+import { Star, Trash2 } from 'lucide-react';
+import { getSafeErrorMessage } from '@/api/errors';
 import { useToast } from '@/app/providers/ToastContext';
 import { useClasses, useStudentsList } from '@/features/school-admin/hooks/useSchoolAdmin';
 import { AlertBanner } from '@/shared/components/ui/AlertBanner';
@@ -12,7 +13,11 @@ import { PageHeader, StarRating } from '@/shared/components/ui/DataDisplay';
 import { FieldWrapper, SelectInput, Textarea } from '@/shared/components/ui/FormControls';
 import { formatDateTime } from '@/shared/lib/formatters';
 import { applyApiErrorsToForm } from '@/shared/lib/validation';
-import { useBehaviorHistory, useSubmitBehavior } from '../hooks/useClassTeacher';
+import {
+  useBehaviorHistory,
+  useDeleteBehavior,
+  useSubmitBehavior,
+} from '../hooks/useClassTeacher';
 import { behaviorRatingSchema, type BehaviorRatingInput } from '../schemas/classTeacherSchemas';
 
 export function BehaviorPage() {
@@ -20,6 +25,7 @@ export function BehaviorPage() {
   const classes = useClasses();
   const students = useStudentsList();
   const submitBehavior = useSubmitBehavior();
+  const deleteBehavior = useDeleteBehavior();
   const [formErr, setFormErr] = useState<string | null>(null);
 
   const form = useForm<BehaviorRatingInput>({
@@ -121,9 +127,33 @@ export function BehaviorPage() {
                     <p className="mt-0.5 text-xs text-slate-600">{b.remarks}</p>
                     <p className="mt-1 text-[11px] text-slate-400">{formatDateTime(b.createdAt)}</p>
                   </div>
-                  <div className="text-right">
-                    <StarRating value={b.rating} readOnly />
-                    <Badge tone="teal" className="mt-1 capitalize">{b.category}</Badge>
+                  <div className="flex items-start gap-2">
+                    <div className="text-right">
+                      <StarRating value={b.rating} readOnly />
+                      <Badge tone="teal" className="mt-1 capitalize">{b.category}</Badge>
+                    </div>
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      aria-label="Delete rating"
+                      onClick={async () => {
+                        try {
+                          await deleteBehavior.mutateAsync({
+                            id: b.id,
+                            studentId: b.studentId,
+                          });
+                          toast({ title: 'Rating Deleted', variant: 'success' });
+                        } catch (err) {
+                          toast({
+                            title: 'Delete Failed',
+                            description: getSafeErrorMessage(err),
+                            variant: 'error',
+                          });
+                        }
+                      }}
+                    >
+                      <Trash2 className="h-3.5 w-3.5 text-rose-600" />
+                    </Button>
                   </div>
                 </div>
               ))

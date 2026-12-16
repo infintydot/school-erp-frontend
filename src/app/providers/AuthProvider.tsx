@@ -74,9 +74,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       queueMicrotask(() => {
         setUser(me);
         setActiveRole(me ? me.primaryRole : null);
-        if (me?.primaryRole === 'SUPER_ADMIN') {
-          setTenantSlug(null);
-        } else if (me?.tenantSlug && me.tenantSlug !== tenantSlugRef.current) {
+        if (me?.tenantSlug && me.tenantSlug !== tenantSlugRef.current) {
           setTenantSlug(me.tenantSlug);
         }
         setBootstrapped(true);
@@ -93,11 +91,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         setActiveRole((prev) =>
           prev && me.effectiveRoles.includes(prev) ? prev : me.primaryRole,
         );
-        if (me.primaryRole === 'SUPER_ADMIN') {
-          setTenantSlug(null);
-        } else if (me.tenantSlug && me.tenantSlug !== tenantSlugRef.current) {
+        if (me.tenantSlug && me.tenantSlug !== tenantSlugRef.current) {
+          tenantSlugRef.current = me.tenantSlug;
           setTenantSlug(me.tenantSlug);
         } else if (overrideSlug && overrideSlug !== tenantSlugRef.current) {
+          tenantSlugRef.current = overrideSlug;
           setTenantSlug(overrideSlug);
         }
         setBootstrapped(true);

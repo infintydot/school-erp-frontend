@@ -51,6 +51,16 @@ export function useSendBroadcast() {
   });
 }
 
+export function useDeleteBroadcast() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id }: { id: string; classId?: string }) =>
+      classTeacherService.deleteBroadcast(id),
+    onSuccess: (_data, vars) =>
+      void qc.invalidateQueries({ queryKey: classTeacherKeys.broadcasts(vars.classId) }),
+  });
+}
+
 export function useSubmitBehavior() {
   const qc = useQueryClient();
   return useMutation({
@@ -58,6 +68,16 @@ export function useSubmitBehavior() {
       classTeacherService.submitBehavior(payload, classId),
     onSuccess: (_data, vars) =>
       void qc.invalidateQueries({ queryKey: classTeacherKeys.behaviors(vars.payload.studentId) }),
+  });
+}
+
+export function useDeleteBehavior() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id }: { id: string; studentId?: string }) =>
+      classTeacherService.deleteBehavior(id),
+    onSuccess: (_data, vars) =>
+      void qc.invalidateQueries({ queryKey: classTeacherKeys.behaviors(vars.studentId) }),
   });
 }
 

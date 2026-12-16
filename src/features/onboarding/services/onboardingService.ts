@@ -1,5 +1,6 @@
 import { apiRequest } from '@/api/client';
 import { API_ENDPOINTS } from '@/api/endpoints';
+import type { StaffRole } from '@/shared/types/auth';
 import type {
   CreateInviteInput,
   StaffSelfRegisterInput,
@@ -96,6 +97,13 @@ export const onboardingService = {
     });
   },
 
+  async deleteInvite(inviteId: string): Promise<{ deleted: boolean; id: string }> {
+    return apiRequest<{ deleted: boolean; id: string }>(
+      API_ENDPOINTS.onboarding.inviteDetail(inviteId),
+      { method: 'DELETE' },
+    );
+  },
+
   async listRequests(filters?: {
     targetType?: InviteTargetType;
     status?: OnboardingRequestStatus;
@@ -111,8 +119,8 @@ export const onboardingService = {
     payload: {
       decision: 'approved' | 'rejected';
       rejectionReason?: string;
-      primaryRole?: 'SCHOOL_ADMIN' | 'CLASS_TEACHER' | 'SUBJECT_TEACHER';
-      secondaryRoles?: ('SCHOOL_ADMIN' | 'CLASS_TEACHER' | 'SUBJECT_TEACHER')[];
+      primaryRole?: StaffRole;
+      secondaryRoles?: StaffRole[];
       classId?: string | null;
       rollNumber?: string | null;
     },

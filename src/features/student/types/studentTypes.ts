@@ -19,15 +19,6 @@ export interface StudentDashboardDTO {
   }[];
 }
 
-export interface StudentHomeworkItem {
-  id: string;
-  subjectName: string;
-  title: string;
-  description: string;
-  dueDate: string;
-  status: 'pending' | 'overdue' | 'submitted';
-}
-
 export interface StudentExamProgressItem {
   id: string;
   examTitle: string;

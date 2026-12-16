@@ -94,6 +94,13 @@ export function MyClassPage() {
       {classes.error ? (
         <AlertBanner variant="error" message={getSafeErrorMessage(classes.error)} />
       ) : null}
+      {!classes.isLoading && !defaultAssignedClass && !user?.assignedClassName ? (
+        <AlertBanner
+          variant="warning"
+          title="No Class Assigned Yet"
+          message="Ask your School Admin or Academic Coordinator to assign you as Class Teacher under Academics → Classes or Directory → Teacher Mapping."
+        />
+      ) : null}
 
       <div className="grid gap-4 sm:grid-cols-3">
         <StatCard
@@ -101,15 +108,15 @@ export function MyClassPage() {
           value={
             activeClassObj
               ? `Grade ${activeClassObj.gradeName}-${activeClassObj.section}`
-              : 'All Classes'
+              : user?.assignedClassName ?? 'Not Assigned'
           }
           subtext={
             activeClassObj
               ? `Capacity: ${activeClassObj.capacity} seats`
-              : 'Select a class filter below'
+              : 'Select a class filter below or contact Admin'
           }
           icon={<GraduationCap className="h-5 w-5" />}
-          tone="teal"
+          tone={activeClassObj || user?.assignedClassName ? 'teal' : 'amber'}
         />
         <StatCard
           label="Students in View"

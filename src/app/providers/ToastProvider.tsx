@@ -38,11 +38,11 @@ export function ToastProvider({ children }: { children: ReactNode }) {
         className="pointer-events-none fixed right-4 bottom-20 z-50 flex w-full max-w-sm flex-col gap-2 sm:bottom-5"
       >
         {items.map((item) => {
-          const styles: Record<ToastVariant, string> = {
-            success: 'border-emerald-200 bg-emerald-50 text-emerald-950',
-            error: 'border-rose-200 bg-rose-50 text-rose-950',
-            warning: 'border-amber-200 bg-amber-50 text-amber-950',
-            info: 'border-teal-200 bg-white text-slate-900',
+          const accent: Record<ToastVariant, string> = {
+            success: 'border-l-emerald-600 text-emerald-600',
+            error: 'border-l-rose-600 text-rose-600',
+            warning: 'border-l-amber-500 text-amber-600',
+            info: 'border-l-brand-700 text-brand-700',
           };
           const Icon =
             item.variant === 'success'
@@ -56,19 +56,19 @@ export function ToastProvider({ children }: { children: ReactNode }) {
           return (
             <div
               key={item.id}
-              className={`pointer-events-auto flex items-start gap-3 rounded-xl border p-3.5 shadow-md transition-all ${styles[item.variant]}`}
+              className={`pointer-events-auto flex items-start gap-3 rounded-xl border border-hairline border-l-4 bg-white p-3.5 text-slate-900 shadow-[0_10px_28px_rgba(16,24,40,0.1)] transition-all ${accent[item.variant].split(' ')[0]}`}
             >
-              <Icon className="mt-0.5 h-4 w-4 shrink-0" />
+              <Icon className={`mt-0.5 h-4 w-4 shrink-0 ${accent[item.variant].split(' ')[1]}`} />
               <div className="min-w-0 flex-1">
-                <p className="text-sm font-semibold">{item.title}</p>
+                <p className="text-[13px] font-semibold text-slate-900">{item.title}</p>
                 {item.description ? (
-                  <p className="mt-0.5 text-xs opacity-90">{item.description}</p>
+                  <p className="mt-0.5 text-xs text-slate-500">{item.description}</p>
                 ) : null}
               </div>
               <button
                 type="button"
                 onClick={() => dismiss(item.id)}
-                className="rounded-lg p-1 opacity-60 transition hover:opacity-100"
+                className="rounded-md p-1 text-slate-400 transition hover:bg-slate-100 hover:text-slate-700 cursor-pointer"
                 aria-label="Dismiss notification"
               >
                 <X className="h-3.5 w-3.5" />
