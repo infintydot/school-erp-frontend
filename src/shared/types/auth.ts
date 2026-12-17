@@ -531,7 +531,7 @@ export function getRoleLabel(role: UserRole): string {
 export function getDefaultRouteForRole(role: UserRole): string {
   switch (role) {
     case 'SUPER_ADMIN':
-      return '/platform/ai';
+      return '/settings';
     case 'SCHOOL_ADMIN':
     case 'SUB_ADMIN':
       return '/school-admin';
