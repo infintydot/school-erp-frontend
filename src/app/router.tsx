@@ -46,6 +46,9 @@ import { StudentGoalsPage } from '@/features/student/pages/StudentGoalsPage';
 import { AiDoubtChatPage } from '@/features/student/pages/AiDoubtChatPage';
 import { PlatformAiSettingsPage } from '@/features/platform/pages/PlatformAiSettingsPage';
 import { KnowledgeBasePage } from '@/features/subject-teacher/pages/KnowledgeBasePage';
+import { PlatformAiUsagePage } from '@/features/platform/pages/PlatformAiUsagePage';
+import { SchoolAiUsagePage } from '@/features/school-admin/pages/SchoolAiUsagePage';
+import { StudentAiUsagePage } from '@/features/subject-teacher/pages/StudentAiUsagePage';
 import { StudentProgressPage } from '@/features/student/pages/StudentProgressPage';
 import { AiQuestionPaperPage } from '@/features/subject-teacher/pages/AiQuestionPaperPage';
 import { DoubtQueuePage } from '@/features/subject-teacher/pages/DoubtQueuePage';
@@ -102,6 +105,7 @@ export function AppRouter() {
               <Route path="/settings" element={<SettingsPage />} />
               <Route element={<RoleGuard allowedRoles={['SUPER_ADMIN']} />}>
                 <Route path="/platform/ai" element={<PlatformAiSettingsPage />} />
+                <Route path="/platform/ai-usage" element={<PlatformAiUsagePage />} />
               </Route>
               <Route path="/profile" element={<Navigate to="/settings" replace />} />
               <Route
@@ -126,6 +130,10 @@ export function AppRouter() {
               {/* Tier 2: School Management, Sub Admin, Coordinators, HR & Accounts */}
               <Route element={<RoleGuard allowedRoles={['SCHOOL_ADMIN', 'SUB_ADMIN']} />}>
                 <Route path="/school-admin" element={<SchoolDashboardPage />} />
+              </Route>
+
+              <Route element={<RoleGuard allowedRoles={['SCHOOL_ADMIN']} />}>
+                <Route path="/school-admin/ai-usage" element={<SchoolAiUsagePage />} />
               </Route>
 
               <Route
@@ -285,6 +293,7 @@ export function AppRouter() {
               >
                 <Route path="/subject-teacher/syllabus" element={<SyllabusTrackerPage />} />
                 <Route path="/subject-teacher/knowledge" element={<KnowledgeBasePage />} />
+                <Route path="/subject-teacher/ai-usage" element={<StudentAiUsagePage />} />
                 <Route path="/subject-teacher/homework" element={<TeacherHomeworkPage />} />
                 <Route path="/subject-teacher/homework/:homeworkId" element={<HomeworkDetailPage />} />
               </Route>

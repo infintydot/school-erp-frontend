@@ -20,6 +20,7 @@ import {
   Package,
   Receipt,
   Settings,
+  Gauge,
   Sparkles,
   Star,
   ToggleRight,
@@ -56,6 +57,7 @@ export const ROLE_NAV_MAP: Record<UserRole, NavItem[]> = {
     { label: 'Dashboard', group: 'Overview', to: '/school-admin', icon: LayoutDashboard, mobilePrimary: true },
     { label: 'Academics & Timetables', group: 'Academics', to: '/school-admin/academics', icon: GraduationCap },
     { label: 'Exam Timetable', group: 'Academics', to: '/school-admin/exams', icon: ClipboardList },
+    { label: 'AI Help Usage', group: 'Academics', to: '/school-admin/ai-usage', icon: Gauge },
     { label: 'Homework', group: 'Academics', to: '/subject-teacher/homework', icon: FileText },
     { label: 'Students, Staff & Roles', group: 'People & HR', to: '/school-admin/directory', icon: Users, mobilePrimary: true },
     { label: 'HR & Payroll', group: 'People & HR', to: '/school-admin/hr', icon: UserCheck },
@@ -186,6 +188,7 @@ export const ROLE_NAV_MAP: Record<UserRole, NavItem[]> = {
   ],
   SUPER_ADMIN: [
     { label: 'AI Settings', shortLabel: 'AI', group: 'Platform', to: '/platform/ai', icon: Sparkles, mobilePrimary: true },
+    { label: 'AI Usage & Plans', shortLabel: 'AI Usage', group: 'Platform', to: '/platform/ai-usage', icon: Gauge },
   ],
   SUBJECT_TEACHER: [
     { label: 'Classes & Exams', shortLabel: 'Exams', group: 'Instruction', to: '/subject-teacher', icon: FileSpreadsheet, mobilePrimary: true },
@@ -195,6 +198,7 @@ export const ROLE_NAV_MAP: Record<UserRole, NavItem[]> = {
     { label: 'Student Doubts', shortLabel: 'Doubts', group: 'Support', to: '/subject-teacher/doubts', icon: HelpCircle, mobilePrimary: true },
     { label: 'Syllabus Tracker', shortLabel: 'Syllabus', group: 'Support', to: '/subject-teacher/syllabus', icon: BookOpen, mobilePrimary: true },
     { label: 'Notes & Doubt Insights', shortLabel: 'Notes', group: 'Support', to: '/subject-teacher/knowledge', icon: BookOpenCheck, mobilePrimary: true },
+    { label: 'Student AI Usage', shortLabel: 'AI Usage', group: 'Support', to: '/subject-teacher/ai-usage', icon: Gauge },
     { label: 'My Leaves', shortLabel: 'Leaves', group: 'Account', to: '/staff/leaves', icon: CalendarDays },
     { label: 'Settings', shortLabel: 'Settings', group: 'Account', to: '/settings', icon: Settings },
   ],

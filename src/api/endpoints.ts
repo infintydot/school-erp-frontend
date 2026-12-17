@@ -153,10 +153,22 @@ export const API_ENDPOINTS = {
     childPta: (studentId: string) => `/api/v1/parent/children/${studentId}/pta`,
     childBusLive: (studentId: string) => `/api/v1/parent/children/${studentId}/bus-live`,
   },
+  schoolAi: {
+    usage: '/api/v1/school/ai/usage',
+    classSwitch: (classId: string) => `/api/v1/school/ai/classes/${classId}`,
+  },
+  teacherAi: {
+    subjectStudents: (subjectId: string) => `/api/v1/teachers/ai/subjects/${subjectId}/students`,
+    studentSwitch: (subjectId: string, studentId: string) =>
+      `/api/v1/teachers/ai/subjects/${subjectId}/students/${studentId}`,
+  },
   superAdmin: {
     aiSettings: '/api/v1/super-admin/ai/settings',
     aiModels: '/api/v1/super-admin/ai/models',
     aiTest: '/api/v1/super-admin/ai/test',
+    aiUsageOverview: '/api/v1/super-admin/ai/usage/overview',
+    aiUsageRate: (model: string) => `/api/v1/super-admin/ai/usage/rates/${encodeURIComponent(model)}`,
+    aiUsagePlan: (tenantId: string) => `/api/v1/super-admin/ai/usage/schools/${tenantId}/plan`,
   },
   onboarding: {
     publicInvite: (code: string) => `/api/v1/onboarding/invites/${encodeURIComponent(code)}`,
