@@ -1,3 +1,11 @@
+export type AiUsageRange = '7d' | '30d' | '90d' | 'contract';
+
+export interface AiUsageWindow {
+  from: string;
+  to: string;
+  bucket: 'day' | 'month';
+}
+
 export interface AiPlanView {
   creditAllowance: number;
   creditsUsed: number;
@@ -9,6 +17,26 @@ export interface AiPlanView {
   expired: boolean;
 }
 
+export interface AiTrendPoint {
+  date: string;
+  questions: number;
+  credits: number;
+}
+
+export interface AiSubjectUsage {
+  subjectId: string;
+  subjectName: string;
+  questions: number;
+  credits: number;
+}
+
+export interface AiTopicUsage {
+  topic: string;
+  subjectName: string;
+  questions: number;
+  students: number;
+}
+
 export interface SchoolUsageClass {
   classId: string;
   className: string;
@@ -16,15 +44,31 @@ export interface SchoolUsageClass {
   questions: number;
   askingStudents: number;
   credits: number;
+  /** This class's part of the yearly allowance, from the contract start. Null without a plan. */
+  allowancePercent: number | null;
   topTopics: string[];
 }
 
 /** School admin view. Credits are shown; costs and prices are never sent to the school. */
 export interface SchoolAiUsageView {
-  since: string;
+  window: AiUsageWindow;
   plan: AiPlanView | null;
-  totals: { questions: number; credits: number; askingStudents: number };
+  forecast: { averagePerDay: number; runsOutOn: string | null } | null;
+  totals: { questions: number; credits: number; askingStudents: number; unassignedCredits: number };
+  trend: AiTrendPoint[];
   classes: SchoolUsageClass[];
+  subjects: AiSubjectUsage[];
+  topics: AiTopicUsage[];
+}
+
+export interface SchoolClassAiUsageView {
+  classId: string;
+  className: string;
+  window: AiUsageWindow;
+  totals: { questions: number; credits: number; askingStudents: number; students: number };
+  trend: AiTrendPoint[];
+  subjects: AiSubjectUsage[];
+  topics: AiTopicUsage[];
 }
 
 /** Subject teacher view. Questions and topics only, no credits or costs. */
@@ -42,55 +86,23 @@ export interface TeacherStudentUsage {
 
 export interface TeacherSubjectAiUsage {
   subjectName: string;
-  since: string;
+  window: AiUsageWindow;
+  /** Every class the teacher teaches this subject in, also while one class is chosen. */
+  classes: Array<{ classId: string; className: string }>;
+  totals: { questions: number; askingStudents: number; students: number };
+  trend: Array<{ date: string; questions: number }>;
+  topics: AiTopicUsage[];
   students: TeacherStudentUsage[];
 }
 
-export interface AiModelRate {
-  model: string;
-  kind: 'chat' | 'embedding';
-  creditsPerThousandInput: number;
-  creditsPerThousandOutput: number;
-  pricePerMillionInputInr: number;
-  pricePerMillionOutputInr: number;
-}
-
-export interface OwnerSchoolAiUsage {
-  tenantId: string;
-  slug: string;
-  name: string;
-  status: string;
-  plan:
-    | (AiPlanView & {
-        priceAmountInr: number;
-        taxPercent: number;
-        priceIncludesTax: boolean;
-        netInr: number;
-        taxInr: number;
-        totalInr: number;
-      })
-    | null;
-  costToDateInr: number;
-  requestsToDate: number;
-  marginToDateInr: number | null;
-}
-
-/** Platform owner view: rates, and every school with its plan, cost to date and margin. */
-export interface OwnerAiUsageOverview {
-  rates: AiModelRate[];
-  schools: OwnerSchoolAiUsage[];
-}
-
-export type AiRateInput = Omit<AiModelRate, 'model'>;
-
-export interface AiSchoolPlanInput {
-  creditAllowance: number;
-  contractStart: string;
-  contractEnd: string;
-  priceAmountInr: number;
-  taxPercent: number;
-  priceIncludesTax: boolean;
-  status: 'active' | 'suspended';
+export interface TeacherStudentAiUsage {
+  studentId: string;
+  fullName: string;
+  className: string;
+  window: AiUsageWindow;
+  questions: number;
+  trend: Array<{ date: string; questions: number }>;
+  topics: AiTopicUsage[];
 }
 
 export interface AiSwitchInput {

@@ -11,45 +11,6 @@ export const KNOWLEDGE_DOC_TYPE_LABELS: Record<KnowledgeDocType, string> = {
   syllabus_reference: 'Syllabus reference (school admin)',
 };
 
-export interface AiSettingsView {
-  enabled: boolean;
-  provider: 'gemini';
-  chatModel: string;
-  embeddingModel: string;
-  embeddingDimensions: number;
-  apiKeyConfigured: boolean;
-  apiKeyHint: string | null;
-  encryptionKeyConfigured: boolean;
-  updatedAt: string | null;
-}
-
-export interface UpdateAiSettingsInput {
-  enabled?: boolean;
-  chatModel?: string;
-  embeddingModel?: string;
-  embeddingDimensions?: number;
-  apiKey?: string | null;
-}
-
-export interface GeminiModelOption {
-  id: string;
-  displayName: string;
-  supportedMethods: string[];
-}
-
-export interface AiModelList {
-  source: 'live' | 'fallback';
-  chat: GeminiModelOption[];
-  embedding: GeminiModelOption[];
-}
-
-export interface AiConnectionTest {
-  ok: true;
-  chatModel: string;
-  embeddingModel: string;
-  dimensions: number;
-}
-
 export interface KnowledgeDocumentView {
   id: string;
   subjectId: string;

@@ -186,10 +186,7 @@ export const ROLE_NAV_MAP: Record<UserRole, NavItem[]> = {
     { label: 'My Leaves', shortLabel: 'Leaves', group: 'Account', to: '/staff/leaves', icon: CalendarDays },
     { label: 'Settings', shortLabel: 'Settings', group: 'Account', to: '/settings', icon: Settings },
   ],
-  SUPER_ADMIN: [
-    { label: 'AI Settings', shortLabel: 'AI', group: 'Platform', to: '/platform/ai', icon: Sparkles, mobilePrimary: true },
-    { label: 'AI Usage & Plans', shortLabel: 'AI Usage', group: 'Platform', to: '/platform/ai-usage', icon: Gauge },
-  ],
+  SUPER_ADMIN: [],
   SUBJECT_TEACHER: [
     { label: 'Classes & Exams', shortLabel: 'Exams', group: 'Instruction', to: '/subject-teacher', icon: FileSpreadsheet, mobilePrimary: true },
     { label: 'Homework', shortLabel: 'Homework', group: 'Instruction', to: '/subject-teacher/homework', icon: FileText, mobilePrimary: true },

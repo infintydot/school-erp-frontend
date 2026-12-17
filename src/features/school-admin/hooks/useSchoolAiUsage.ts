@@ -1,24 +1,18 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { keepPreviousData, useQuery } from '@tanstack/react-query';
+import type { AiUsageRange } from '@/shared/types/aiUsage';
 import { schoolAiUsageService } from '../services/schoolAiUsageService';
 
-export const schoolAiUsageKeys = {
-  usage: ['school', 'ai', 'usage'] as const,
-};
-
-export function useSchoolAiUsage() {
+export function useSchoolAiUsage(range: AiUsageRange) {
   return useQuery({
-    queryKey: schoolAiUsageKeys.usage,
-    queryFn: () => schoolAiUsageService.getUsage(),
+    queryKey: ['school', 'ai', 'usage', range],
+    queryFn: () => schoolAiUsageService.getUsage(range),
+    placeholderData: keepPreviousData,
   });
 }
 
-export function useSetClassAi() {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: ({ classId, enabled }: { classId: string; enabled: boolean }) =>
-      schoolAiUsageService.setClassAi(classId, { enabled }),
-    onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: schoolAiUsageKeys.usage });
-    },
+export function useSchoolClassAiUsage(classId: string, range: AiUsageRange) {
+  return useQuery({
+    queryKey: ['school', 'ai', 'usage', range, 'class', classId],
+    queryFn: () => schoolAiUsageService.getClassUsage(classId, range),
   });
 }

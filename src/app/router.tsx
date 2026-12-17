@@ -44,9 +44,7 @@ import { StudentDoubtsPage } from '@/features/student/pages/StudentDoubtsPage';
 import { StudentLibraryPage } from '@/features/student/pages/StudentLibraryPage';
 import { StudentGoalsPage } from '@/features/student/pages/StudentGoalsPage';
 import { AiDoubtChatPage } from '@/features/student/pages/AiDoubtChatPage';
-import { PlatformAiSettingsPage } from '@/features/platform/pages/PlatformAiSettingsPage';
 import { KnowledgeBasePage } from '@/features/subject-teacher/pages/KnowledgeBasePage';
-import { PlatformAiUsagePage } from '@/features/platform/pages/PlatformAiUsagePage';
 import { SchoolAiUsagePage } from '@/features/school-admin/pages/SchoolAiUsagePage';
 import { StudentAiUsagePage } from '@/features/subject-teacher/pages/StudentAiUsagePage';
 import { StudentProgressPage } from '@/features/student/pages/StudentProgressPage';
@@ -103,10 +101,6 @@ export function AppRouter() {
           <Route element={<TenantGuard />}>
             <Route element={<AppShell />}>
               <Route path="/settings" element={<SettingsPage />} />
-              <Route element={<RoleGuard allowedRoles={['SUPER_ADMIN']} />}>
-                <Route path="/platform/ai" element={<PlatformAiSettingsPage />} />
-                <Route path="/platform/ai-usage" element={<PlatformAiUsagePage />} />
-              </Route>
               <Route path="/profile" element={<Navigate to="/settings" replace />} />
               <Route
                 element={

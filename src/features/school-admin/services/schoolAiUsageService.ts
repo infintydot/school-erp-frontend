@@ -1,10 +1,11 @@
 import { apiRequest } from '@/api/client';
 import { API_ENDPOINTS } from '@/api/endpoints';
-import type { AiSwitchInput, SchoolAiUsageView } from '@/shared/types/aiUsage';
+import type { AiUsageRange, SchoolAiUsageView, SchoolClassAiUsageView } from '@/shared/types/aiUsage';
 
 export const schoolAiUsageService = {
-  getUsage: () => apiRequest<SchoolAiUsageView>(API_ENDPOINTS.schoolAi.usage),
+  getUsage: (range: AiUsageRange) =>
+    apiRequest<SchoolAiUsageView>(API_ENDPOINTS.schoolAi.usage, { query: { range } }),
 
-  setClassAi: (classId: string, input: AiSwitchInput) =>
-    apiRequest<unknown>(API_ENDPOINTS.schoolAi.classSwitch(classId), { method: 'PUT', body: input }),
+  getClassUsage: (classId: string, range: AiUsageRange) =>
+    apiRequest<SchoolClassAiUsageView>(API_ENDPOINTS.schoolAi.classUsage(classId), { query: { range } }),
 };
