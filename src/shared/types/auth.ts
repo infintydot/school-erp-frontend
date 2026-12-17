@@ -1,4 +1,5 @@
 export const USER_ROLES = [
+  'SUPER_ADMIN',
   'SCHOOL_ADMIN',
   'SUB_ADMIN',
   'HR',
@@ -216,6 +217,9 @@ export const ROLE_PERMISSION_GROUPS: readonly RolePermissionGroup[] = [
       'parent_broadcast:send',
       'pta:manage',
       'timetable:manage',
+      'marks:enter',
+      'marks:read',
+      'bucketing:read',
     ],
   },
   {
@@ -331,6 +335,9 @@ export const ROLE_PERMISSION_PRESETS: ReadonlyArray<{
       'parent_broadcast:send',
       'pta:manage',
       'timetable:manage',
+      'marks:enter',
+      'marks:read',
+      'bucketing:read',
     ],
   },
   {
@@ -494,6 +501,8 @@ export function isFeeBlockedUser(user: AuthUser | null, activeRole: UserRole | n
 
 export function getRoleLabel(role: UserRole): string {
   switch (role) {
+    case 'SUPER_ADMIN':
+      return 'Platform Owner';
     case 'SCHOOL_ADMIN':
       return 'School Admin';
     case 'SUB_ADMIN':
@@ -521,6 +530,8 @@ export function getRoleLabel(role: UserRole): string {
 
 export function getDefaultRouteForRole(role: UserRole): string {
   switch (role) {
+    case 'SUPER_ADMIN':
+      return '/platform/ai';
     case 'SCHOOL_ADMIN':
     case 'SUB_ADMIN':
       return '/school-admin';

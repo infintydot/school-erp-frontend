@@ -1,3 +1,5 @@
+import type { ProgressExam, ProgressResponse } from '@/shared/types/progress';
+import type { GoalsView } from '@/shared/types/goals';
 import { apiRequest } from '@/api/client';
 import { API_ENDPOINTS } from '@/api/endpoints';
 import type { DigitalReceiptDTO } from '@/features/school-admin/types/schoolAdminTypes';
@@ -40,6 +42,15 @@ export const parentService = {
     });
   },
 
+  async getChildGoals(studentId: string): Promise<GoalsView> {
+    return apiRequest<GoalsView>(API_ENDPOINTS.parent.childGoals(studentId));
+  },
+
+  async getChildProgress(studentId: string): Promise<ProgressExam[]> {
+    const raw = await apiRequest<ProgressResponse>(API_ENDPOINTS.parent.childProgress(studentId));
+    return raw.recentExams ?? [];
+  },
+
   async getChildOverview(studentId: string): Promise<ChildOverviewDTO> {
     const raw = await apiRequest<Record<string, unknown>>(
       API_ENDPOINTS.parent.childOverview(studentId),
@@ -72,6 +83,8 @@ export const parentService = {
         subject: String(rec.subject ?? rec.subjectName ?? rec.examTitle ?? 'Subject'),
         score: Number(rec.score ?? rec.marksObtained ?? 0),
         maxMarks: Number(rec.maxMarks ?? 100),
+        percentage: Number(rec.percentage ?? 0),
+        isAbsent: rec.isAbsent === true,
       };
     });
 

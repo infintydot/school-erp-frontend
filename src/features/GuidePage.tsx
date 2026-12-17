@@ -10,6 +10,7 @@ const names = {
   SUB_ADMIN: 'Sub-Admin', HR: 'Human Resources (HR)', ACCOUNTS_STAFF: 'Accounts Staff',
   ACADEMIC_COORDINATOR: 'Academic Coordinator', EXAM_COORDINATOR: 'Exam Coordinator',
   VAN_DRIVER: 'Van Driver',
+  SUPER_ADMIN: 'Platform Owner',
 } satisfies Record<keyof typeof ROLE_NAV_MAP, string>;
 
 type Entry = { label: string; to: string };

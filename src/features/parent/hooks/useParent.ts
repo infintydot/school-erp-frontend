@@ -74,3 +74,21 @@ export function useBookPta(studentId: string | null) {
     mutationFn: (payload: BookPtaInput) => parentService.bookPta(studentId!, payload),
   });
 }
+
+/** Published results for the selected child, used by the performance charts. */
+export function useChildProgress(studentId: string | null) {
+  return useQuery({
+    queryKey: ['parent', 'progress', studentId ?? 'none'],
+    queryFn: () => parentService.getChildProgress(studentId!),
+    enabled: Boolean(studentId),
+  });
+}
+
+/** Goals for the selected child: each subject's target and recent average. */
+export function useChildGoals(studentId: string | null) {
+  return useQuery({
+    queryKey: ['parent', 'goals', studentId ?? 'none'],
+    queryFn: () => parentService.getChildGoals(studentId!),
+    enabled: Boolean(studentId),
+  });
+}

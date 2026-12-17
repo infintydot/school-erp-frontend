@@ -16,6 +16,8 @@ export interface ChildOverviewDTO {
     subject: string;
     score: number;
     maxMarks: number;
+    percentage: number;
+    isAbsent: boolean;
   }[];
   feeStatus: {
     pendingMinorUnits: number;

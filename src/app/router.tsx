@@ -42,6 +42,10 @@ import { StudentAiNotesPage } from '@/features/student/pages/StudentAiNotesPage'
 import { StudentDashboardPage } from '@/features/student/pages/StudentDashboardPage';
 import { StudentDoubtsPage } from '@/features/student/pages/StudentDoubtsPage';
 import { StudentLibraryPage } from '@/features/student/pages/StudentLibraryPage';
+import { StudentGoalsPage } from '@/features/student/pages/StudentGoalsPage';
+import { AiDoubtChatPage } from '@/features/student/pages/AiDoubtChatPage';
+import { PlatformAiSettingsPage } from '@/features/platform/pages/PlatformAiSettingsPage';
+import { KnowledgeBasePage } from '@/features/subject-teacher/pages/KnowledgeBasePage';
 import { StudentProgressPage } from '@/features/student/pages/StudentProgressPage';
 import { AiQuestionPaperPage } from '@/features/subject-teacher/pages/AiQuestionPaperPage';
 import { DoubtQueuePage } from '@/features/subject-teacher/pages/DoubtQueuePage';
@@ -96,6 +100,9 @@ export function AppRouter() {
           <Route element={<TenantGuard />}>
             <Route element={<AppShell />}>
               <Route path="/settings" element={<SettingsPage />} />
+              <Route element={<RoleGuard allowedRoles={['SUPER_ADMIN']} />}>
+                <Route path="/platform/ai" element={<PlatformAiSettingsPage />} />
+              </Route>
               <Route path="/profile" element={<Navigate to="/settings" replace />} />
               <Route
                 element={
@@ -255,7 +262,13 @@ export function AppRouter() {
               <Route
                 element={
                   <RoleGuard
-                    allowedRoles={['SUBJECT_TEACHER', 'EXAM_COORDINATOR', 'SCHOOL_ADMIN', 'SUB_ADMIN']}
+                    allowedRoles={[
+                      'SUBJECT_TEACHER',
+                      'CLASS_TEACHER',
+                      'EXAM_COORDINATOR',
+                      'SCHOOL_ADMIN',
+                      'SUB_ADMIN',
+                    ]}
                     subAdminDepartments={['exams']}
                   />
                 }
@@ -271,6 +284,7 @@ export function AppRouter() {
                 }
               >
                 <Route path="/subject-teacher/syllabus" element={<SyllabusTrackerPage />} />
+                <Route path="/subject-teacher/knowledge" element={<KnowledgeBasePage />} />
                 <Route path="/subject-teacher/homework" element={<TeacherHomeworkPage />} />
                 <Route path="/subject-teacher/homework/:homeworkId" element={<HomeworkDetailPage />} />
               </Route>
@@ -285,6 +299,8 @@ export function AppRouter() {
                 <Route path="/student" element={<StudentDashboardPage />} />
                 <Route path="/student/homework" element={<StudentHomeworkPage />} />
                 <Route path="/student/progress" element={<StudentProgressPage />} />
+                <Route path="/student/goals" element={<StudentGoalsPage />} />
+                <Route path="/student/ai-doubts" element={<AiDoubtChatPage />} />
                 <Route path="/student/doubts" element={<StudentDoubtsPage />} />
                 <Route path="/student/library" element={<StudentLibraryPage />} />
                 <Route

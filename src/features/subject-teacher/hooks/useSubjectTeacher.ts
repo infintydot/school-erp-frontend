@@ -2,15 +2,16 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { subjectTeacherService } from '../services/subjectTeacherService';
 import type {
   AiQuestionPaperInput,
-  BulkMarksInput,
   CreateExamInput,
+  ExamSectionInput,
+  SaveMarksInput,
   SyllabusChapterInput,
 } from '../schemas/subjectTeacherSchemas';
 import type { SyllabusChapterItem } from '../types/subjectTeacherTypes';
 
 export const subjectTeacherKeys = {
   exams: ['subject-teacher', 'exams'] as const,
-  bucketing: (examId: string) => ['subject-teacher', 'bucketing', examId] as const,
+  marks: (examId: string) => ['subject-teacher', 'marks', examId] as const,
   doubts: ['subject-teacher', 'doubts'] as const,
   syllabus: (classId?: string, subjectId?: string) =>
     ['subject-teacher', 'syllabus', classId ?? 'none', subjectId ?? 'none'] as const,
@@ -22,10 +23,10 @@ export function useCreatedExams() {
   return useQuery({ queryKey: subjectTeacherKeys.exams, queryFn: () => subjectTeacherService.listCreatedExams() });
 }
 
-export function useExamBucketing(examId: string | null) {
+export function useMarksSheet(examId: string | null) {
   return useQuery({
-    queryKey: subjectTeacherKeys.bucketing(examId ?? 'none'),
-    queryFn: () => subjectTeacherService.getExamBucketing(examId!),
+    queryKey: subjectTeacherKeys.marks(examId ?? 'none'),
+    queryFn: () => subjectTeacherService.getMarksSheet(examId!),
     enabled: Boolean(examId),
   });
 }
@@ -52,7 +53,7 @@ export function useQuestionBank() {
 export function useCreateExam() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (p: CreateExamInput) => subjectTeacherService.createExam(p),
+    mutationFn: (p: CreateExamInput & { sections: ExamSectionInput[] }) => subjectTeacherService.createExam(p),
     onSuccess: () => void qc.invalidateQueries({ queryKey: subjectTeacherKeys.exams }),
   });
 }
@@ -65,12 +66,41 @@ export function useDeleteExam() {
   });
 }
 
-export function useSaveBulkMarks() {
+/** Waits for the fresh sheet, so the grid never falls back to old marks after saving. */
+function useMarksMutation<T>(examId: string, mutationFn: (input: T) => Promise<void>) {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (p: BulkMarksInput) => subjectTeacherService.saveBulkMarks(p),
-    onSuccess: (_d, vars) => void qc.invalidateQueries({ queryKey: subjectTeacherKeys.bucketing(vars.examId) }),
+    mutationFn,
+    onSuccess: () =>
+      Promise.all([
+        qc.invalidateQueries({ queryKey: subjectTeacherKeys.marks(examId) }),
+        qc.invalidateQueries({ queryKey: subjectTeacherKeys.exams }),
+      ]),
   });
+}
+
+export function useSaveMarks(examId: string) {
+  return useMarksMutation(examId, (input: Omit<SaveMarksInput, 'examId'>) =>
+    subjectTeacherService.saveMarks({ examId, ...input }),
+  );
+}
+
+export function useSetExamSections(examId: string) {
+  return useMarksMutation(
+    examId,
+    (input: { sections: ExamSectionInput[]; clearMarks: boolean }) =>
+      subjectTeacherService.setExamSections(examId, input),
+  );
+}
+
+export function usePublishMarks(examId: string) {
+  return useMarksMutation(examId, (allowMissing: boolean) =>
+    subjectTeacherService.publishMarks(examId, allowMissing),
+  );
+}
+
+export function useUnpublishMarks(examId: string) {
+  return useMarksMutation<void>(examId, () => subjectTeacherService.unpublishMarks(examId));
 }
 
 export function useResolveDoubt() {
@@ -111,5 +141,14 @@ export function useGenerateQuestionPaper() {
   return useMutation({
     mutationFn: (p: AiQuestionPaperInput) => subjectTeacherService.generateQuestionPaper(p),
     onSuccess: () => void qc.invalidateQueries({ queryKey: subjectTeacherKeys.questionBank }),
+  });
+}
+
+/** Class-wide results for one subject, used by the analytics charts under the marks grid. */
+export function useClassAnalytics(classId: string | null, subjectId: string | null) {
+  return useQuery({
+    queryKey: ['subject-teacher', 'class-analytics', classId, subjectId],
+    queryFn: () => subjectTeacherService.getClassAnalytics(classId!, subjectId!),
+    enabled: Boolean(classId && subjectId),
   });
 }

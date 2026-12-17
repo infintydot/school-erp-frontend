@@ -2,17 +2,20 @@ import { apiRequest } from '@/api/client';
 import { API_ENDPOINTS } from '@/api/endpoints';
 import type {
   AiQuestionPaperInput,
-  BulkMarksInput,
   CreateExamInput,
+  ExamSectionInput,
+  SaveMarksInput,
   SyllabusChapterInput,
 } from '../schemas/subjectTeacherSchemas';
 import type {
+  ClassAnalytics,
   DoubtTicketItem,
-  ExamBucketingResponse,
+  ExamMarksSheet,
   GeneratedQuestionPaper,
   SyllabusChapterItem,
   TeacherExamItem,
 } from '../types/subjectTeacherTypes';
+import type { ProgressResponse } from '@/shared/types/progress';
 
 function extractList<T>(raw: unknown, keys: string[]): T[] {
   if (Array.isArray(raw)) return raw as T[];
@@ -29,7 +32,9 @@ function extractList<T>(raw: unknown, keys: string[]): T[] {
 let mockQuestionBank: GeneratedQuestionPaper[] = [];
 
 export const subjectTeacherService = {
-  async createExam(payload: CreateExamInput): Promise<TeacherExamItem> {
+  async createExam(
+    payload: CreateExamInput & { sections: ExamSectionInput[] },
+  ): Promise<TeacherExamItem> {
     const res = await apiRequest<TeacherExamItem>(API_ENDPOINTS.teachers.exams, {
       method: 'POST',
       body: payload,
@@ -56,36 +61,44 @@ export const subjectTeacherService = {
     });
   },
 
-  async saveBulkMarks(payload: BulkMarksInput): Promise<void> {
-    await apiRequest<unknown>(API_ENDPOINTS.teachers.examMarksBulk(payload.examId), {
+  async getClassAnalytics(classId: string, subjectId: string): Promise<ClassAnalytics> {
+    const query = new URLSearchParams({ classId, subjectId }).toString();
+    return apiRequest<ClassAnalytics>(`${API_ENDPOINTS.teachers.classAnalytics}?${query}`);
+  },
+
+  async getStudentProgress(studentId: string): Promise<ProgressResponse> {
+    return apiRequest<ProgressResponse>(API_ENDPOINTS.teachers.studentProgress(studentId));
+  },
+
+  async getMarksSheet(examId: string): Promise<ExamMarksSheet> {
+    return apiRequest<ExamMarksSheet>(API_ENDPOINTS.teachers.examMarks(examId));
+  },
+
+  async saveMarks({ examId, ...body }: SaveMarksInput): Promise<void> {
+    await apiRequest<unknown>(API_ENDPOINTS.teachers.examMarksBulk(examId), {
       method: 'PUT',
-      body: { entries: payload.entries },
+      body,
     });
   },
 
-  async getExamBucketing(examId: string): Promise<ExamBucketingResponse> {
-    const raw = await apiRequest<Record<string, unknown>>(
-      API_ENDPOINTS.teachers.examBucketing(examId),
-    );
-    const buckets = (raw.buckets ?? raw) as Record<string, unknown>;
-    const stats = (raw.stats && typeof raw.stats === 'object' ? raw.stats : {}) as Record<
-      string,
-      unknown
-    >;
-    return {
-      examId,
-      averageMarks:
-        stats.averagePercentage !== undefined
-          ? Number(stats.averagePercentage)
-          : raw.averageMarks !== undefined
-            ? Number(raw.averageMarks)
-            : undefined,
-      weak: Array.isArray(buckets.weak) ? (buckets.weak as ExamBucketingResponse['weak']) : [],
-      average: Array.isArray(buckets.average)
-        ? (buckets.average as ExamBucketingResponse['average'])
-        : [],
-      high: Array.isArray(buckets.high) ? (buckets.high as ExamBucketingResponse['high']) : [],
-    };
+  async setExamSections(
+    examId: string,
+    body: { sections: ExamSectionInput[]; clearMarks: boolean },
+  ): Promise<void> {
+    await apiRequest<unknown>(API_ENDPOINTS.teachers.examSections(examId), { method: 'PUT', body });
+  },
+
+  async publishMarks(examId: string, allowMissing: boolean): Promise<void> {
+    await apiRequest<unknown>(API_ENDPOINTS.teachers.examMarksPublish(examId), {
+      method: 'POST',
+      body: { allowMissing },
+    });
+  },
+
+  async unpublishMarks(examId: string): Promise<void> {
+    await apiRequest<unknown>(API_ENDPOINTS.teachers.examMarksPublish(examId), {
+      method: 'DELETE',
+    });
   },
 
   async listDoubts(): Promise<DoubtTicketItem[]> {

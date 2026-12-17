@@ -20,7 +20,6 @@ import type {
 import type {
   AssignTeacherMappingPayload,
   PendingStaffUpload,
-  SchoolExamItem,
   StaffAttendanceItem,
   StaffDocumentStatus,
   StaffDocumentType,
@@ -289,22 +288,13 @@ export function useDeleteTimetableSlot() {
 export function useCreateSchoolExam() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (p: {
-      academicYearId: string;
-      classId: string;
-      subjectId: string;
-      title: string;
-      examType: SchoolExamItem['examType'];
-      examDate: string;
-      startTime?: string | null;
-      endTime?: string | null;
-      roomNumber?: string | null;
-      invigilatorStaffId?: string | null;
-      instructions?: string | null;
-      maxMarks: number;
-      chapterTopic?: string | null;
-    }) => schoolAdminService.createSchoolExam(p),
-    onSuccess: () => void qc.invalidateQueries({ queryKey: schoolAdminKeys.schoolExams }),
+    mutationFn: (p: Parameters<typeof schoolAdminService.createSchoolExam>[0]) =>
+      schoolAdminService.createSchoolExam(p),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: schoolAdminKeys.schoolExams });
+      // The marks page keeps its own list of the same exams.
+      void qc.invalidateQueries({ queryKey: ['subject-teacher', 'exams'] });
+    },
   });
 }
 

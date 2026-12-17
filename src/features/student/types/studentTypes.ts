@@ -1,3 +1,4 @@
+import type { ProgressSection } from '@/shared/types/progress';
 export interface StudentDashboardDTO {
   profile: {
     fullName: string;
@@ -27,8 +28,11 @@ export interface StudentExamProgressItem {
   marksObtained: number;
   maxMarks: number;
   percentage: number;
-  bucket: 'weak' | 'average' | 'high';
+  isAbsent: boolean;
   examDate: string;
+  subjectId: string;
+  bucket: string;
+  sections: ProgressSection[];
 }
 
 export interface StudentDoubtItem {

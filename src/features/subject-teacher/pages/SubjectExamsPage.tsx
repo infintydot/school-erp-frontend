@@ -26,6 +26,8 @@ import {
   useCreatedExams,
   useDeleteExam,
 } from '../hooks/useSubjectTeacher';
+import { ExamSectionsEditor } from '../components/ExamSectionsEditor';
+import { readSections, sectionsMax, type SectionDraft } from '../examSections';
 import { createExamSchema, type CreateExamInput } from '../schemas/subjectTeacherSchemas';
 
 export function SubjectExamsPage() {
@@ -39,6 +41,7 @@ export function SubjectExamsPage() {
   const createExam = useCreateExam();
   const deleteExam = useDeleteExam();
   const [formErr, setFormErr] = useState<string | null>(null);
+  const [sections, setSections] = useState<SectionDraft[]>([]);
   const [examViewMode, setExamViewMode] = useState<'list' | 'calendar'>('calendar');
   const [selectedExamCalDate, setSelectedExamCalDate] = useState<string | null>(
     new Date().toISOString().slice(0, 10),
@@ -63,13 +66,23 @@ export function SubjectExamsPage() {
     }
   }, [years.data, form]);
 
+  const changeSections = (next: SectionDraft[]) => {
+    setSections(next);
+    if (next.length > 0) form.setValue('maxMarks', sectionsMax(next));
+  };
+
   const onSubmit = async (vals: CreateExamInput) => {
     setFormErr(null);
+    const parsed = readSections(sections);
+    if (parsed.error !== null) {
+      setFormErr(parsed.error);
+      return;
+    }
     try {
-      const created = await createExam.mutateAsync(vals);
+      const created = await createExam.mutateAsync({ ...vals, sections: parsed.sections });
       toast({
         title: 'Exam Created',
-        description: `${created.title} is ready for bulk marks entry.`,
+        description: `${created.title} is ready for marks entry.`,
         variant: 'success',
       });
       form.reset({ ...vals, title: '' });
@@ -148,12 +161,17 @@ export function SubjectExamsPage() {
                   </SelectInput>
                 </FieldWrapper>
                 <FieldWrapper label="Max Marks" required error={form.formState.errors.maxMarks?.message}>
-                  <Input type="number" {...form.register('maxMarks', { valueAsNumber: true })} />
+                  <Input
+                    type="number"
+                    readOnly={sections.length > 0}
+                    {...form.register('maxMarks', { valueAsNumber: true })}
+                  />
                 </FieldWrapper>
                 <FieldWrapper label="Date" required error={form.formState.errors.examDate?.message}>
                   <Input type="date" {...form.register('examDate')} />
                 </FieldWrapper>
               </div>
+              <ExamSectionsEditor value={sections} onChange={changeSections} />
               <Button type="submit" className="w-full" isLoading={createExam.isPending}>
                 <Plus className="h-4 w-4" /> Create Exam
               </Button>
@@ -164,7 +182,7 @@ export function SubjectExamsPage() {
         <Card className="lg:col-span-7">
           <CardHeader
             title="Created Exams & Subject Roster"
-            description="Select an exam to enter marks and run Smart Bucketing (<40 / 40–89 / 90+)."
+            description="Open an exam to enter marks and publish them to students and parents."
             action={
               <div className="inline-flex rounded-lg border border-slate-200 bg-slate-50 p-0.5">
                 <button
@@ -229,6 +247,7 @@ export function SubjectExamsPage() {
                               <p className="text-sm font-semibold text-slate-900">{e.title}</p>
                               <p className="text-xs text-slate-500 capitalize">
                                 {e.examType.replace('_', ' ')} • Max {e.maxMarks} • {formatDateShort(e.examDate)}
+                                {e.marksPublishedAt ? ' • Marks published' : ''}
                               </p>
                             </div>
                             <Button
@@ -246,7 +265,7 @@ export function SubjectExamsPage() {
               </div>
             ) : (exams.data ?? []).length === 0 ? (
               <p className="rounded-xl bg-slate-50 p-4 text-center text-xs text-slate-500">
-                Create an exam on the left, or open Marks &amp; Buckets directly with an exam UUID.
+                No exams yet. Create one with the form.
               </p>
             ) : (
               <div className="divide-y divide-slate-100 rounded-xl border border-slate-100">
@@ -256,6 +275,7 @@ export function SubjectExamsPage() {
                       <p className="text-sm font-semibold text-slate-900">{e.title}</p>
                       <p className="text-xs text-slate-500 capitalize">
                         {e.examType.replace('_', ' ')} • Max {e.maxMarks} • {formatDateShort(e.examDate)}
+                                {e.marksPublishedAt ? ' • Marks published' : ''}
                       </p>
                     </div>
                     <div className="flex items-center gap-1.5">

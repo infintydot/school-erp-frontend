@@ -5,11 +5,36 @@ import { Badge } from '@/shared/components/ui/Badge';
 import { Card, CardContent, CardHeader } from '@/shared/components/ui/Card';
 import { EmptyState, PageHeader, SkeletonBlock } from '@/shared/components/ui/DataDisplay';
 import { formatDateShort, formatPercentage } from '@/shared/lib/formatters';
+import { scoreBandOf } from '@/shared/lib/scoreBands';
+import { SubjectPerformancePanel } from '@/shared/components/charts/SubjectPerformancePanel';
+import type { ProgressExam } from '@/shared/types/progress';
 import { useStudentProgress } from '../hooks/useStudent';
+
+const BAR_COLORS = {
+  rose: 'bg-rose-500',
+  amber: 'bg-amber-500',
+  teal: 'bg-brand-600',
+  emerald: 'bg-emerald-600',
+} as const;
 
 export function StudentProgressPage() {
   const progress = useStudentProgress();
   const rows = progress.data ?? [];
+  const chartExams: ProgressExam[] = rows.map((item) => ({
+    examId: item.id,
+    title: item.examTitle,
+    examType: item.examType,
+    examDate: item.examDate,
+    subjectId: item.subjectId,
+    subjectName: item.subjectName,
+    marksObtained: item.marksObtained,
+    maxMarks: item.maxMarks,
+    percentage: item.percentage,
+    bucket: item.bucket,
+    isAbsent: item.isAbsent,
+    isDraft: false,
+    sections: item.sections,
+  }));
 
   return (
     <div className="space-y-6">
@@ -21,6 +46,20 @@ export function StudentProgressPage() {
       {progress.error ? (
         <AlertBanner variant="error" message={getSafeErrorMessage(progress.error)} />
       ) : null}
+
+      <Card>
+        <CardHeader
+          title="Performance Charts"
+          description="Score trend and section strengths, by subject."
+        />
+        <CardContent>
+          {progress.isLoading ? (
+            <SkeletonBlock className="h-56" />
+          ) : (
+            <SubjectPerformancePanel exams={chartExams} />
+          )}
+        </CardContent>
+      </Card>
 
       <Card>
         <CardHeader title="Subject-Wise Exam Performance" />
@@ -46,35 +85,27 @@ export function StudentProgressPage() {
                         {item.examType.replace('_', ' ')} • {formatDateShort(item.examDate)}
                       </p>
                     </div>
-                    <div className="flex items-center gap-2">
-                      <span className="font-mono text-sm font-bold text-slate-900">
-                        {item.marksObtained} / {item.maxMarks}
-                      </span>
-                      <Badge
-                        tone={
-                          item.bucket === 'high'
-                            ? 'emerald'
-                            : item.bucket === 'weak'
-                              ? 'rose'
-                              : 'amber'
-                        }
-                      >
-                        {formatPercentage(item.percentage)}
-                      </Badge>
+                    {item.isAbsent ? (
+                      <Badge tone="slate">Absent</Badge>
+                    ) : (
+                      <div className="flex items-center gap-2">
+                        <span className="font-mono text-sm font-bold text-slate-900">
+                          {item.marksObtained} / {item.maxMarks}
+                        </span>
+                        <Badge tone={scoreBandOf(item.percentage).tone}>
+                          {formatPercentage(item.percentage)}
+                        </Badge>
+                      </div>
+                    )}
+                  </div>
+                  {item.isAbsent ? null : (
+                    <div className="mt-2.5 h-2 w-full overflow-hidden rounded-full bg-slate-100">
+                      <div
+                        className={`h-full rounded-full ${BAR_COLORS[scoreBandOf(item.percentage).tone]}`}
+                        style={{ width: `${Math.min(100, Math.max(0, item.percentage))}%` }}
+                      />
                     </div>
-                  </div>
-                  <div className="mt-2.5 h-2 w-full overflow-hidden rounded-full bg-slate-100">
-                    <div
-                      className={`h-full rounded-full ${
-                        item.bucket === 'high'
-                          ? 'bg-emerald-600'
-                          : item.bucket === 'weak'
-                            ? 'bg-rose-500'
-                            : 'bg-amber-500'
-                      }`}
-                      style={{ width: `${Math.min(100, Math.max(0, item.percentage))}%` }}
-                    />
-                  </div>
+                  )}
                 </div>
               ))}
             </div>

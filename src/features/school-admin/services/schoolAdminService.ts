@@ -291,6 +291,7 @@ export const schoolAdminService = {
     invigilatorStaffId?: string | null;
     instructions?: string | null;
     maxMarks: number;
+    sections: { label: string; marksPerQuestion: number; questionCount: number }[];
     chapterTopic?: string | null;
   }): Promise<SchoolExamItem> {
     return apiRequest<SchoolExamItem>(API_ENDPOINTS.teachers.exams, {

@@ -7,19 +7,26 @@ import { Badge } from '@/shared/components/ui/Badge';
 import { Card, CardContent, CardHeader } from '@/shared/components/ui/Card';
 import { EmptyState, PageHeader, SkeletonBlock, StatCard } from '@/shared/components/ui/DataDisplay';
 import { formatCurrencyMinor, formatDateShort } from '@/shared/lib/formatters';
+import { scoreBandOf } from '@/shared/lib/scoreBands';
 import { ChildSwitcher } from '../components/ChildSwitcher';
-import { useChildFees, useChildOverview } from '../hooks/useParent';
+import { SubjectPerformancePanel } from '@/shared/components/charts/SubjectPerformancePanel';
+import { SubjectGoalMarkers } from '../components/SubjectGoalMarkers';
+import { useChildFees, useChildGoals, useChildOverview, useChildProgress } from '../hooks/useParent';
 import { useSelectedChild } from '../hooks/useSelectedChild';
 
 export function ParentOverviewPage() {
   const { childrenList, selectedChildId, setSelectedChildId, childrenQuery } = useSelectedChild();
   const overview = useChildOverview(selectedChildId);
   const fees = useChildFees(selectedChildId);
+  const progress = useChildProgress(selectedChildId);
+  const goals = useChildGoals(selectedChildId);
 
   const att = overview.data?.todayAttendance ?? 'unmarked';
   const pendingMinor =
     fees.data?.remainingYearDueMinor ?? overview.data?.feeStatus.pendingMinorUnits ?? 0;
   const nextDueDate = fees.data?.nextDueDate ?? overview.data?.feeStatus.nextDueDate ?? null;
+
+  const scoredTests = (overview.data?.recentMarksSummary ?? []).filter((m) => !m.isAbsent);
 
   return (
     <div className="space-y-6">
@@ -78,14 +85,13 @@ export function ParentOverviewPage() {
             <StatCard
               label="Recent Exam Average"
               value={
-                overview.data && overview.data.recentMarksSummary.length > 0
+                scoredTests.length > 0
                   ? `${Math.round(
-                      overview.data.recentMarksSummary.reduce((acc, m) => acc + m.score, 0) /
-                        overview.data.recentMarksSummary.length,
+                      scoredTests.reduce((acc, m) => acc + m.percentage, 0) / scoredTests.length,
                     )}%`
                   : '—'
               }
-              subtext={`${overview.data?.recentMarksSummary.length ?? 0} recent tests`}
+              subtext={`${scoredTests.length} recent tests`}
               icon={<TrendingUp className="h-5 w-5" />}
               tone="teal"
             />
@@ -103,6 +109,28 @@ export function ParentOverviewPage() {
           </>
         )}
       </div>
+
+      <Card>
+        <CardHeader title="Performance Trend" description="Published results for your child, by subject." />
+        <CardContent>
+          {progress.isLoading ? (
+            <SkeletonBlock className="h-56" />
+          ) : (
+            <SubjectPerformancePanel exams={progress.data ?? []} />
+          )}
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader title="Subject Goals" description="Your child's target (gold marker) against the recent average." />
+        <CardContent>
+          {goals.isLoading ? (
+            <SkeletonBlock className="h-24" />
+          ) : (
+            <SubjectGoalMarkers subjects={goals.data?.subjects ?? []} />
+          )}
+        </CardContent>
+      </Card>
 
       <div className="grid gap-6 lg:grid-cols-12">
         <Card className="lg:col-span-7">
@@ -124,8 +152,8 @@ export function ParentOverviewPage() {
               (overview.data?.recentMarksSummary ?? []).map((m, idx) => (
                 <div key={idx} className="flex items-center justify-between px-5 py-3">
                   <span className="text-sm font-medium text-slate-900">{m.subject}</span>
-                  <Badge tone={m.score >= 90 ? 'emerald' : m.score < 40 ? 'rose' : 'amber'}>
-                    {m.score} / {m.maxMarks}
+                  <Badge tone={m.isAbsent ? 'slate' : scoreBandOf(m.percentage).tone}>
+                    {m.isAbsent ? 'Absent' : `${m.score} / ${m.maxMarks}`}
                   </Badge>
                 </div>
               ))

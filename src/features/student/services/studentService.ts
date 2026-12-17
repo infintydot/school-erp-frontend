@@ -1,5 +1,6 @@
 import { apiRequest } from '@/api/client';
 import { API_ENDPOINTS } from '@/api/endpoints';
+import type { ProgressSection } from '@/shared/types/progress';
 import type { PostDoubtInput } from '../schemas/studentSchemas';
 import type {
   AiSmartNoteItem,
@@ -97,29 +98,20 @@ export const studentService = {
       'progress',
       'items',
     ]);
-    return list.map((item) => {
-      const pct = Number(item.percentage ?? 0);
-      const rawBucket = String(item.bucket ?? '');
-      const bucket: StudentExamProgressItem['bucket'] =
-        rawBucket === 'weak' || rawBucket === 'high' || rawBucket === 'average'
-          ? rawBucket
-          : pct < 40
-            ? 'weak'
-            : pct >= 90
-              ? 'high'
-              : 'average';
-      return {
-        id: String(item.examId ?? item.id ?? ''),
-        examTitle: String(item.title ?? item.examTitle ?? 'Exam'),
-        examType: String(item.examType ?? 'monthly'),
-        subjectName: String(item.subjectName ?? 'Subject'),
-        marksObtained: Number(item.marksObtained ?? 0),
-        maxMarks: Number(item.maxMarks ?? 100),
-        percentage: pct,
-        bucket,
-        examDate: String(item.examDate ?? ''),
-      };
-    });
+    return list.map((item) => ({
+      id: String(item.examId ?? item.id ?? ''),
+      examTitle: String(item.title ?? item.examTitle ?? 'Exam'),
+      examType: String(item.examType ?? 'monthly'),
+      subjectName: String(item.subjectName ?? 'Subject'),
+      marksObtained: Number(item.marksObtained ?? 0),
+      maxMarks: Number(item.maxMarks ?? 100),
+      percentage: Number(item.percentage ?? 0),
+      isAbsent: item.isAbsent === true,
+      examDate: String(item.examDate ?? ''),
+      subjectId: String(item.subjectId ?? ''),
+      bucket: String(item.bucket ?? ''),
+      sections: Array.isArray(item.sections) ? (item.sections as ProgressSection[]) : [],
+    }));
   },
 
   async listDoubts(): Promise<StudentDoubtItem[]> {

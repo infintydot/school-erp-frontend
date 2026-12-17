@@ -15,6 +15,8 @@ import { PageHeader, SkeletonBlock } from '@/shared/components/ui/DataDisplay';
 import { FieldWrapper, Input, SelectInput } from '@/shared/components/ui/FormControls';
 import { formatDateShort } from '@/shared/lib/formatters';
 import { hasSubAdminDept } from '@/shared/types/auth';
+import { ExamSectionsEditor } from '@/features/subject-teacher/components/ExamSectionsEditor';
+import { readSections, sectionsMax, type SectionDraft } from '@/features/subject-teacher/examSections';
 import {
   useAcademicYears,
   useClasses,
@@ -66,6 +68,8 @@ export function ExamTimetablePage() {
   const [roomNumber, setRoomNumber] = useState('');
   const [invigilatorStaffId, setInvigilatorStaffId] = useState('');
   const [maxMarks, setMaxMarks] = useState(100);
+  const [sections, setSections] = useState<SectionDraft[]>([]);
+  const examMaxMarks = sections.length > 0 ? sectionsMax(sections) : maxMarks;
   const [chapterTopic, setChapterTopic] = useState('');
   const [formErr, setFormErr] = useState<string | null>(null);
   const [savedMsg, setSavedMsg] = useState<string | null>(null);
@@ -106,6 +110,11 @@ export function ExamTimetablePage() {
       setFormErr('Please select Academic Year, Class, Subject, and enter an Exam Title.');
       return;
     }
+    const parsed = readSections(sections);
+    if (parsed.error !== null) {
+      setFormErr(parsed.error);
+      return;
+    }
     try {
       await createExam.mutateAsync({
         academicYearId: effectiveAcademicYearId,
@@ -118,7 +127,8 @@ export function ExamTimetablePage() {
         endTime: endTime || null,
         roomNumber: roomNumber.trim() || null,
         invigilatorStaffId: invigilatorStaffId || null,
-        maxMarks,
+        maxMarks: examMaxMarks,
+        sections: parsed.sections,
         chapterTopic: chapterTopic.trim() || null,
       });
       setTitle('');
@@ -239,7 +249,8 @@ export function ExamTimetablePage() {
                       type="number"
                       min={1}
                       max={1000}
-                      value={maxMarks}
+                      value={examMaxMarks}
+                      readOnly={sections.length > 0}
                       onChange={(e) => setMaxMarks(Number(e.target.value))}
                     />
                   </FieldWrapper>
@@ -291,6 +302,8 @@ export function ExamTimetablePage() {
                     />
                   </FieldWrapper>
                 </div>
+
+                <ExamSectionsEditor value={sections} onChange={setSections} />
 
                 <Button type="submit" className="w-full" isLoading={createExam.isPending}>
                   <Plus className="h-4 w-4" /> Add to Exam Timetable

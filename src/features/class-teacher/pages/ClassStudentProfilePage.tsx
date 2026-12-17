@@ -25,21 +25,9 @@ import {
 } from '@/shared/components/ui/DataDisplay';
 import { formatDateTime, formatPercentage, getInitials } from '@/shared/lib/formatters';
 import { useBehaviorHistory, useTeacherPtaList } from '../hooks/useClassTeacher';
+import { useStaffStudentProgress } from '../hooks/useStaffStudentProgress';
 
-// TODO: wire backend endpoint GET /api/v1/teachers/students/:studentId/summary when exposed in openapi.json
-interface SubjectMarkPreview {
-  subject: string;
-  examTitle: string;
-  marksObtained: number;
-  maxMarks: number;
-}
-
-const SAMPLE_SUBJECT_MARKS: SubjectMarkPreview[] = [
-  { subject: 'Mathematics', examTitle: 'Monthly Assessment', marksObtained: 84, maxMarks: 100 },
-  { subject: 'Science', examTitle: 'Monthly Assessment', marksObtained: 78, maxMarks: 100 },
-  { subject: 'English', examTitle: 'Monthly Assessment', marksObtained: 91, maxMarks: 100 },
-  { subject: 'Social Science', examTitle: 'Monthly Assessment', marksObtained: 72, maxMarks: 100 },
-];
+// TODO: wire backend endpoint GET /api/v1/teachers/students/:studentId/summary for attendance % when exposed in openapi.json
 
 export function ClassStudentProfilePage() {
   const { studentId } = useParams<{ studentId: string }>();
@@ -48,6 +36,8 @@ export function ClassStudentProfilePage() {
   const students = useStudentsList();
   const classes = useClasses();
   const behaviorHistory = useBehaviorHistory(studentId ?? null);
+  const progress = useStaffStudentProgress(studentId ?? null);
+  const recentMarks = (progress.data?.recentExams ?? []).slice(0, 8);
   const ptaList = useTeacherPtaList();
 
   const student = (students.data ?? []).find((s) => s.id === studentId);
@@ -68,19 +58,16 @@ export function ClassStudentProfilePage() {
       ? Math.round((ratings.reduce((acc, r) => acc + r.rating, 0) / ratings.length) * 10) / 10
       : null;
 
-  const overallMarksPct =
-    Math.round(
-      (SAMPLE_SUBJECT_MARKS.reduce((acc, m) => acc + (m.marksObtained / m.maxMarks) * 100, 0) /
-        SAMPLE_SUBJECT_MARKS.length) *
-        10,
-    ) / 10;
+  const overallMarksPct = progress.data?.overallAveragePercentage ?? 0;
+  const hasMarks = recentMarks.some((exam) => !exam.isAbsent);
 
-  const academicStanding =
-    overallMarksPct >= 90
-      ? { label: 'High Achiever (90+)', tone: 'emerald' as const }
+  const academicStanding = !hasMarks
+    ? { label: 'No marks yet', tone: 'amber' as const }
+    : overallMarksPct >= 86
+      ? { label: 'High Achiever (86+)', tone: 'emerald' as const }
       : overallMarksPct < 40
         ? { label: 'Needs Support (<40)', tone: 'rose' as const }
-        : { label: 'Steady Progress (40–89)', tone: 'amber' as const };
+        : { label: 'Steady Progress (40–85)', tone: 'amber' as const };
 
   return (
     <div className="space-y-6">
@@ -216,7 +203,7 @@ export function ClassStudentProfilePage() {
 
           <AlertBanner
             variant="info"
-            message="Individual attendance % and subject marks preview currently use a structured summary placeholder until GET /api/v1/teachers/students/:studentId/summary is added in the backend; 5-Star Behavior & PTA records below are fetched live."
+            message="Attendance % still uses a placeholder until GET /api/v1/teachers/students/:studentId/summary is added in the backend. Subject marks and 5-Star Behavior & PTA records below are live."
           />
 
           <div className="grid gap-6 lg:grid-cols-12">
@@ -224,24 +211,27 @@ export function ClassStudentProfilePage() {
             <Card className="lg:col-span-6">
               <CardHeader
                 title="Recent Marks & Subject Standing"
-                description="Subject-wise scores and performance tier (<40 Weak / 40–89 Average / 90+ High)."
+                description="Latest scores by subject; drafts are marked. Weak below 40%, Average 40–65%, Good 66–85%, High 86% and above."
               />
               <CardContent className="space-y-3">
-                {SAMPLE_SUBJECT_MARKS.map((m) => {
-                  const pct = Math.round((m.marksObtained / m.maxMarks) * 100);
-                  const tone = pct >= 90 ? 'emerald' : pct < 40 ? 'rose' : 'amber';
+                {recentMarks.length === 0 ? (
+                  <p className="text-sm text-slate-500">No published marks yet.</p>
+                ) : null}
+                {recentMarks.map((m) => {
+                  const pct = Math.round(m.percentage);
+                  const tone = pct >= 86 ? 'emerald' : pct < 40 ? 'rose' : 'amber';
                   return (
-                    <div key={m.subject} className="rounded-xl border border-slate-200/80 p-3.5">
+                    <div key={m.examId} className="rounded-xl border border-slate-200/80 p-3.5">
                       <div className="flex items-center justify-between gap-2">
                         <div>
-                          <p className="text-sm font-semibold text-slate-900">{m.subject}</p>
-                          <p className="text-[11px] text-slate-500">{m.examTitle}</p>
+                          <p className="text-sm font-semibold text-slate-900">{m.subjectName}</p>
+                          <p className="text-[11px] text-slate-500">{m.title}{m.isDraft ? ' · Draft' : ''}</p>
                         </div>
                         <div className="flex items-center gap-2">
                           <span className="font-mono text-sm font-bold text-slate-900">
-                            {m.marksObtained}/{m.maxMarks}
+                            {m.isAbsent ? null : `${m.marksObtained}/${m.maxMarks}`}
                           </span>
-                          <Badge tone={tone}>{pct}%</Badge>
+                          {m.isAbsent ? <Badge tone="slate">Absent</Badge> : <Badge tone={tone}>{pct}%</Badge>}
                         </div>
                       </div>
                       <div className="mt-2 h-2 w-full overflow-hidden rounded-full bg-slate-100">
