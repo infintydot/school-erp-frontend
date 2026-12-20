@@ -14,8 +14,8 @@ import {
 
 import { BAND_COLORS } from './chartColors';
 
-const GRID_STROKE = '#e2e8f0';
-const AXIS_TICK = { fontSize: 12, fill: '#64748b' };
+const GRID_STROKE = '#e4e7f2';
+const AXIS_TICK = { fontSize: 12, fill: '#5f6685' };
 const PERCENT_TOOLTIP = (value: unknown) => `${Number(value).toFixed(1)}%`;
 
 /** Score per exam, with the band limits drawn as dashed lines. */

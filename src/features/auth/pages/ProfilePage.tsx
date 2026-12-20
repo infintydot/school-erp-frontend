@@ -43,7 +43,6 @@ export function ProfilePage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        eyebrow="Account Settings"
         title="Profile & Permissions"
         subtitle="Authenticated session details, active school workspace, and role access."
         badge={<Badge tone="teal">{getRoleLabel(activeRole)}</Badge>}
@@ -63,10 +62,10 @@ export function ProfilePage() {
 
       <div className="grid gap-6 lg:grid-cols-12">
         <Card className="lg:col-span-6">
-          <CardHeader title="Identity & Active Role" action={<UserCircle2 className="h-4 w-4 text-teal-700" />} />
+          <CardHeader title="Identity & Active Role" action={<UserCircle2 className="h-4 w-4 text-brand-700" />} />
           <CardContent className="space-y-5">
             <div className="flex items-center gap-4">
-              <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-teal-700 text-lg font-bold text-white shadow-xs">
+              <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-brand-700 text-lg font-bold text-white shadow-xs">
                 {getInitials(user.fullName)}
               </div>
               <div>
@@ -85,7 +84,7 @@ export function ProfilePage() {
               </div>
               <div>
                 <p className="text-slate-500">Active Portal Mode</p>
-                <p className="mt-0.5 font-semibold text-teal-800">{getRoleLabel(activeRole)}</p>
+                <p className="mt-0.5 font-semibold text-brand-800">{getRoleLabel(activeRole)}</p>
               </div>
               {user.staffId ? (
                 <div>
@@ -109,7 +108,7 @@ export function ProfilePage() {
             {user.effectiveRoles.length > 1 ? (
               <div className="space-y-2">
                 <p className="flex items-center gap-1.5 text-xs font-semibold text-slate-700">
-                  <ArrowLeftRight className="h-3.5 w-3.5 text-teal-700" />
+                  <ArrowLeftRight className="h-3.5 w-3.5 text-brand-700" />
                   Switch Role Workspace (No Re-Login Needed)
                 </p>
                 <div className="flex flex-wrap gap-2">
@@ -127,8 +126,8 @@ export function ProfilePage() {
               </div>
             ) : null}
 
-            <div className="flex items-center gap-2 rounded-xl border border-emerald-200/80 bg-emerald-50/70 px-3.5 py-2.5 text-xs text-emerald-900">
-              <ShieldCheck className="h-4 w-4 shrink-0 text-emerald-700" />
+            <div className="flex items-center gap-2 rounded-xl border border-brand-200/80 bg-brand-50/70 px-3.5 py-2.5 text-xs text-brand-900">
+              <ShieldCheck className="h-4 w-4 shrink-0 text-brand-700" />
               <span>
                 {isFeeBlocked
                   ? isTeacher
@@ -143,7 +142,7 @@ export function ProfilePage() {
         <Card className="lg:col-span-6">
           <CardHeader
             title="School Workspace & Modules"
-            action={<Building2 className="h-4 w-4 text-teal-700" />}
+            action={<Building2 className="h-4 w-4 text-brand-700" />}
           />
           <CardContent className="space-y-4">
               <>
@@ -163,7 +162,7 @@ export function ProfilePage() {
 
                 <div>
                   <p className="mb-2 flex items-center gap-1.5 text-xs font-semibold text-slate-700">
-                    <Sparkles className="h-3.5 w-3.5 text-teal-700" />
+                    <Sparkles className="h-3.5 w-3.5 text-brand-700" />
                     Enabled School Modules
                   </p>
                   <div className="flex flex-wrap gap-1.5">

@@ -15,8 +15,8 @@ export function ExamSectionsEditor({
 }) {
   if (value.length === 0) {
     return (
-      <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-dashed border-slate-300 p-3">
-        <p className="text-xs text-slate-600">
+      <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-dashed border-slate-400 p-3.5 text-sm">
+        <p className="text-slate-600">
           Split marks by question type to see where each student loses marks.
         </p>
         <Button
@@ -35,9 +35,9 @@ export function ExamSectionsEditor({
     onChange(value.map((section, i) => (i === index ? { ...section, ...change } : section)));
 
   return (
-    <fieldset className="space-y-2 rounded-lg border border-slate-200 p-3">
-      <legend className="px-1 text-[13px] font-medium text-slate-700">Sections</legend>
-      <div className="grid grid-cols-[1fr_4.5rem_4.5rem_3rem_2rem] items-center gap-2 text-[11px] font-medium text-slate-500">
+    <fieldset className="space-y-2 rounded-xl border border-slate-300 p-3.5">
+      <legend className="px-1 text-[13px] font-semibold">Sections</legend>
+      <div className="grid grid-cols-[1fr_4.5rem_4.5rem_3rem_2rem] items-center gap-2 text-[13px] text-slate-600">
         <span>Name</span>
         <span>Marks each</span>
         <span>Questions</span>
@@ -68,7 +68,7 @@ export function ExamSectionsEditor({
             value={section.questionCount}
             onChange={(e) => update(index, { questionCount: e.target.value })}
           />
-          <span className="text-right font-mono text-xs text-slate-700">{sectionMax(section)}</span>
+          <span className="text-right text-sm tabular-nums">{sectionMax(section)}</span>
           <Button
             type="button"
             size="sm"
@@ -91,11 +91,11 @@ export function ExamSectionsEditor({
         >
           <Plus className="h-3.5 w-3.5" /> Add section
         </Button>
-        <span className="text-xs font-semibold text-slate-900">
+        <span className="text-sm font-semibold">
           Exam total: {sectionsMax(value)} marks
         </span>
       </div>
-      <p className="text-[11px] leading-snug text-slate-500">
+      <p className="text-[13px] leading-snug text-slate-600">
         Count only the questions a student answers. For “any 4 of 6”, enter 4.
       </p>
     </fieldset>

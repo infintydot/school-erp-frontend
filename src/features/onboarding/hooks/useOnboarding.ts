@@ -42,8 +42,9 @@ export function useOnboardingRequests(filters?: {
   targetType?: InviteTargetType;
   status?: OnboardingRequestStatus;
   classId?: string;
-}) {
+}, enabled = true) {
   return useQuery({
+    enabled,
     queryKey: onboardingKeys.requests(filters),
     queryFn: () => onboardingService.listRequests(filters),
   });

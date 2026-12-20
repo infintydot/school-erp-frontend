@@ -7,6 +7,14 @@ import type { AuthUser, UserRole } from '@/shared/types/auth';
 import { AuthContext } from './AuthContext';
 import { useTenant } from './TenantContext';
 
+/** The role chosen in this tab, so a refresh keeps the page a person with two roles was on. */
+const ROLE_KEY = 'erp-active-role';
+
+function startingRole(me: AuthUser): UserRole {
+  const saved = sessionStorage.getItem(ROLE_KEY) as UserRole | null;
+  return saved && me.effectiveRoles.includes(saved) ? saved : me.primaryRole;
+}
+
 export function AuthProvider({ children }: { children: ReactNode }) {
   const queryClient = useQueryClient();
   const { tenantSlug, setTenantSlug } = useTenant();
@@ -73,8 +81,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       const me = sessionQuery.data ?? null;
       queueMicrotask(() => {
         setUser(me);
-        setActiveRole(me ? me.primaryRole : null);
+        setActiveRole(me ? startingRole(me) : null);
         if (me?.tenantSlug && me.tenantSlug !== tenantSlugRef.current) {
+          // Right away, because the page sends its first requests before the effect above runs.
+          tenantSlugRef.current = me.tenantSlug;
           setTenantSlug(me.tenantSlug);
         }
         setBootstrapped(true);
@@ -114,6 +124,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     (role: UserRole) => {
       if (!user) return;
       if (!user.effectiveRoles.includes(role)) return;
+      sessionStorage.setItem(ROLE_KEY, role);
       setActiveRole(role);
     },
     [user],
@@ -125,6 +136,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     } catch {
       // Ignore network issues on sign-out and still clear client memory
     } finally {
+      sessionStorage.removeItem(ROLE_KEY);
       setUser(null);
       setActiveRole(null);
       queryClient.clear();
@@ -136,7 +148,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       user,
       activeRole,
       isAuthenticated: Boolean(user),
-      isLoading: !bootstrapped && sessionQuery.isLoading,
+      // Until the session is stored. Otherwise a refresh looks signed out for a moment and loses the page.
+      isLoading: !bootstrapped,
       switchActiveRole,
       refreshSession,
       logout,
@@ -145,7 +158,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       user,
       activeRole,
       bootstrapped,
-      sessionQuery.isLoading,
       switchActiveRole,
       refreshSession,
       logout,

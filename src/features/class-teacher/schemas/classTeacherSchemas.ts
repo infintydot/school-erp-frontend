@@ -1,18 +1,5 @@
 import { z } from 'zod';
 
-export const bulkAttendanceSchema = z.object({
-  classId: z.string().min(1, 'Select a class'),
-  attendanceDate: z.string().min(1, 'Attendance date is required'),
-  entries: z
-    .array(
-      z.object({
-        studentId: z.string().min(1),
-        status: z.enum(['present', 'absent', 'late']),
-      }),
-    )
-    .min(1, 'At least one student entry is required'),
-});
-
 export const parentBroadcastSchema = z.object({
   classId: z.string().min(1, 'Select a class'),
   category: z.enum(['homework_reminder', 'test_alert', 'material_bring', 'general']),
@@ -33,7 +20,6 @@ export const ptaResolutionSchema = z.object({
   rescheduledSlot: z.string().trim().optional(),
 });
 
-export type BulkAttendanceInput = z.infer<typeof bulkAttendanceSchema>;
 export type ParentBroadcastInput = z.infer<typeof parentBroadcastSchema>;
 export type BehaviorRatingInput = z.infer<typeof behaviorRatingSchema>;
 export type PtaResolutionInput = z.infer<typeof ptaResolutionSchema>;

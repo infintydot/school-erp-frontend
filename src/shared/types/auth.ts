@@ -29,6 +29,10 @@ export const STAFF_ROLES = [
 
 export type StaffRole = (typeof STAFF_ROLES)[number];
 
+/** Extra roles that an authorized admin can switch on for a teacher. */
+export const COORDINATOR_ROLES = ['EXAM_COORDINATOR', 'ACADEMIC_COORDINATOR'] as const;
+export type CoordinatorRole = (typeof COORDINATOR_ROLES)[number];
+
 export const DEPARTMENT_KEYS = [
   'accounts',
   'transport',
@@ -87,6 +91,7 @@ export const ALL_PERMISSIONS = [
   'school:master:manage',
   'school:academics:manage',
   'school:teachers:manage',
+  'staff:roles:manage',
   'school:students:manage',
   'school:hr:manage',
   'school:expenses:manage',
@@ -128,6 +133,7 @@ export const PERMISSION_LABELS: Record<PermissionKey, { label: string; descripti
   'school:master:manage': { label: 'School Master Settings', description: 'Manage core school master setup & delete records' },
   'school:academics:manage': { label: 'Academics Management', description: 'Manage academic years, classes & subjects' },
   'school:teachers:manage': { label: 'Teachers & Staff Governance', description: 'Add/manage teachers, staff & subject mappings' },
+  'staff:roles:manage': { label: 'Manage Teacher Roles', description: 'Switch coordinator roles on and off. Also needs Teachers & Staff.' },
   'school:students:manage': { label: 'Students & Admissions', description: 'Admit, edit & manage student profiles' },
   'school:hr:manage': { label: 'HR & Payroll Management', description: 'Manage staff attendance, leaves, salary & payroll' },
   'school:expenses:manage': { label: 'Expenses Management', description: 'Record & manage school expenses' },
@@ -176,6 +182,7 @@ export const ROLE_PERMISSION_GROUPS: readonly RolePermissionGroup[] = [
       'school:dashboard:read',
       'school:master:manage',
       'school:teachers:manage',
+      'staff:roles:manage',
       'school:students:manage',
       'school:announcements:manage',
       'class:roster:read',
@@ -269,6 +276,7 @@ export const ROLE_PERMISSION_PRESETS: ReadonlyArray<{
       'school:master:manage',
       'school:academics:manage',
       'school:teachers:manage',
+      'staff:roles:manage',
       'school:students:manage',
       'school:hr:manage',
       'school:expenses:manage',
@@ -457,6 +465,18 @@ export function hasUserPermission(user: AuthUser | null, permission: string): bo
   if (!user) return false;
   if (user.effectiveRoles.includes('SCHOOL_ADMIN')) return true;
   return user.permissions.includes(permission) || user.departmentPermissions.includes(permission);
+}
+
+/** The server applies the same rule: admins come from the School Admin, coordinators need a permission. */
+export function rolesUserMayGive(user: AuthUser | null): StaffRole[] {
+  if (user?.effectiveRoles.includes('SCHOOL_ADMIN')) return [...STAFF_ROLES];
+  const coordinators = hasUserPermission(user, 'staff:roles:manage');
+  return STAFF_ROLES.filter(
+    (role) =>
+      role !== 'SCHOOL_ADMIN' &&
+      role !== 'SUB_ADMIN' &&
+      (coordinators || !(COORDINATOR_ROLES as readonly string[]).includes(role)),
+  );
 }
 
 export function hasSubAdminDept(user: AuthUser | null, dept: DepartmentKey): boolean {

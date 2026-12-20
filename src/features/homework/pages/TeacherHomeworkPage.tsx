@@ -1,159 +1,140 @@
 import { useState } from 'react';
-import { ChevronRight, FileText, Plus } from 'lucide-react';
-import { Link } from 'react-router-dom';
+import { Plus } from 'lucide-react';
+import { Link, useSearchParams } from 'react-router-dom';
 import { getSafeErrorMessage } from '@/api/errors';
 import { AlertBanner } from '@/shared/components/ui/AlertBanner';
-import { Badge } from '@/shared/components/ui/Badge';
 import { Button } from '@/shared/components/ui/Button';
-import { Card, CardContent, CardHeader } from '@/shared/components/ui/Card';
-import { EmptyState, PageHeader, SkeletonBlock } from '@/shared/components/ui/DataDisplay';
+import { PageHeader, SkeletonBlock } from '@/shared/components/ui/DataDisplay';
 import { SelectInput } from '@/shared/components/ui/FormControls';
+import { DataTable, EmptyLine, ListFoot, Meter, NameCell, Note, Panel, Row } from '@/shared/components/ui/Kit';
+import { cn } from '@/shared/lib/cn';
 import { formatDateShort } from '@/shared/lib/formatters';
+import { classLabel, plural } from '@/shared/lib/labels';
 import { GiveHomeworkModal } from '../components/GiveHomeworkModal';
+import { localIsoDate } from '../homeworkFormat';
 import { useHomeworkTargets, useTeacherHomework } from '../useHomework';
 
 export function TeacherHomeworkPage() {
   const targets = useHomeworkTargets();
-  const [filter, setFilter] = useState('');
+  const [searchParams] = useSearchParams();
+  const [chosenFilter, setFilter] = useState<string | null>(null);
   const [page, setPage] = useState(1);
-  const [isCreating, setIsCreating] = useState(false);
+  const [giving, setGiving] = useState(false);
 
+  // Opened from a class, the list starts on that class and subject.
+  const linked = (targets.data ?? []).findIndex((t) => t.classId === searchParams.get('classId') && t.subjectId === searchParams.get('subjectId'));
+  const filter = chosenFilter ?? (linked >= 0 ? String(linked) : '');
   const selected = filter === '' ? undefined : targets.data?.[Number(filter)];
-  const homework = useTeacherHomework({
-    classId: selected?.classId,
-    subjectId: selected?.subjectId,
-    page,
-  });
+  const homework = useTeacherHomework({ classId: selected?.classId, subjectId: selected?.subjectId, page });
   const items = homework.data?.items ?? [];
-  const lastPage = homework.data
-    ? Math.max(1, Math.ceil(homework.data.total / homework.data.pageSize))
-    : 1;
-  const hasNoTargets = targets.data?.length === 0;
+  const lastPage = homework.data ? Math.max(1, Math.ceil(homework.data.total / homework.data.pageSize)) : 1;
+  const noTargets = targets.data?.length === 0;
+  const waiting = items.reduce((total, item) => total + item.toReviewCount, 0);
+  const error = targets.error ?? homework.error;
+  const today = localIsoDate();
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
       <PageHeader
         title="Homework"
-        subtitle="Give homework, see who has submitted, and send marks and feedback."
         actions={
-          <Button
-            disabled={!targets.data || hasNoTargets}
-            onClick={() => setIsCreating(true)}
-          >
-            <Plus className="h-4 w-4" /> Give Homework
-          </Button>
+          <>
+            {targets.data && targets.data.length > 1 ? (
+              <div className="w-48">
+                <SelectInput
+                  aria-label="Class and subject"
+                  className="h-11"
+                  value={filter}
+                  onChange={(e) => {
+                    setFilter(e.target.value);
+                    setPage(1);
+                  }}
+                >
+                  <option value="">All classes</option>
+                  {targets.data.map((t, index) => (
+                    <option key={`${t.classId}-${t.subjectId}`} value={String(index)}>
+                      {classLabel(t)} {t.subjectName}
+                    </option>
+                  ))}
+                </SelectInput>
+              </div>
+            ) : null}
+            <Button size="lg" disabled={!targets.data || noTargets} onClick={() => setGiving(true)}>
+              <Plus className="size-[18px]" /> Give homework
+            </Button>
+          </>
         }
       />
+      {error ? <AlertBanner variant="error" message={getSafeErrorMessage(error)} /> : null}
+      {noTargets ? <Note>No class and subject are set yet. The school office chooses who teaches what.</Note> : null}
 
-      {targets.error ?? homework.error ? (
-        <AlertBanner
-          variant="error"
-          message={getSafeErrorMessage(targets.error ?? homework.error)}
-        />
-      ) : null}
-      {hasNoTargets ? (
-        <AlertBanner
-          variant="info"
-          message="No subject is assigned yet. The School Admin can assign teachers to classes and subjects in Academics & Timetables."
-        />
-      ) : null}
-
-      <Card>
-        <CardHeader
-          title="All Homework"
-          action={
-            targets.data && targets.data.length > 1 ? (
-              <SelectInput
-                aria-label="Filter by class and subject"
-                value={filter}
-                onChange={(e) => {
-                  setFilter(e.target.value);
-                  setPage(1);
-                }}
-              >
-                <option value="">All classes and subjects</option>
-                {targets.data.map((target, index) => (
-                  <option key={`${target.classId}-${target.subjectId}`} value={String(index)}>
-                    Grade {target.gradeName}-{target.section} • {target.subjectName}
-                  </option>
-                ))}
-              </SelectInput>
-            ) : null
-          }
-        />
+      <Panel flush title={waiting > 0 ? `${waiting} waiting for your review` : 'Nothing is waiting for your review'}>
         {homework.isLoading ? (
-          <CardContent>
-            <SkeletonBlock className="h-24" />
-          </CardContent>
-        ) : homework.data && items.length === 0 ? (
-          <CardContent>
-            <EmptyState
-              icon={<FileText className="h-5 w-5" />}
-              title="No homework here"
-              description="Homework you give will appear here with its submissions."
-            />
-          </CardContent>
+          <SkeletonBlock className="m-5 h-40" />
+        ) : items.length === 0 ? (
+          <EmptyLine>No homework here yet. What you give shows here with the work handed in.</EmptyLine>
         ) : (
-          <ul className="divide-y divide-slate-100">
-            {items.map((item) => (
-              <li key={item.id}>
-                <Link
-                  to={`/subject-teacher/homework/${item.id}`}
-                  className="flex items-center gap-3 px-5 py-4 hover:bg-slate-50 focus-visible:bg-slate-50 focus-visible:outline-none"
-                >
-                  <div className="min-w-0 flex-1 space-y-1">
-                    <p className="truncate text-sm font-semibold text-slate-900">{item.title}</p>
-                    <p className="text-xs text-slate-500">
-                      Grade {item.gradeName}-{item.section} • {item.subjectName} • Due{' '}
-                      {formatDateShort(item.dueDate)}
-                    </p>
-                    <p className="flex flex-wrap items-center gap-1.5 pt-0.5">
-                      <Badge tone="slate">
-                        {item.submittedCount} of {item.classSize} submitted
-                      </Badge>
-                      {item.toReviewCount > 0 ? (
-                        <Badge tone="amber">{item.toReviewCount} to review</Badge>
-                      ) : null}
-                      {item.returnedCount > 0 ? (
-                        <Badge tone="slate">{item.returnedCount} returned</Badge>
-                      ) : null}
-                      {item.reviewedCount > 0 ? (
-                        <Badge tone="emerald">{item.reviewedCount} reviewed</Badge>
-                      ) : null}
-                    </p>
-                  </div>
-                  <ChevronRight className="h-4 w-4 shrink-0 text-slate-400" />
-                </Link>
-              </li>
-            ))}
-          </ul>
+          <>
+            <DataTable
+              min={640}
+              columns={[
+                { label: 'Homework', width: 38 },
+                { label: 'Due', width: 18 },
+                { label: 'Handed in', width: 26 },
+                { label: '', width: 18, align: 'right' },
+              ]}
+            >
+              {items.map((item) => (
+                <Row key={item.id}>
+                  <NameCell name={item.title} detail={`${classLabel(item)} ${item.subjectName}, ${item.maxMarks === null ? 'feedback only' : `out of ${item.maxMarks}`}`} />
+                  <td className={cn('whitespace-nowrap', item.dueDate === today && 'font-semibold')}>{item.dueDate === today ? 'Today' : formatDateShort(item.dueDate)}</td>
+                  <td>
+                    {item.submittedCount} of {item.classSize}
+                    {item.returnedCount > 0 ? <span className="text-slate-600">, {item.returnedCount} sent back</span> : null}
+                    <Meter
+                      className="mt-1.5 h-1.5"
+                      percent={item.classSize > 0 ? (item.submittedCount / item.classSize) * 100 : 0}
+                      label={`${item.submittedCount} of ${item.classSize} handed in, ${item.reviewedCount} reviewed`}
+                    />
+                  </td>
+                  <td className="text-right">
+                    <Link
+                      to={`/subject-teacher/homework/${item.id}`}
+                      aria-label={`${item.toReviewCount > 0 ? 'Review' : 'Open'} ${item.title}`}
+                      className={cn(
+                        'inline-flex h-10 items-center rounded-[10px] px-4 font-semibold whitespace-nowrap',
+                        item.toReviewCount > 0 ? 'bg-brand-700 text-white hover:bg-brand-800' : 'border border-slate-300 bg-white text-brand-700 hover:bg-slate-50',
+                      )}
+                    >
+                      {item.toReviewCount > 0 ? `Review ${item.toReviewCount}` : 'Open'}
+                    </Link>
+                  </td>
+                </Row>
+              ))}
+            </DataTable>
+            <ListFoot
+              action={
+                <>
+                  {page > 1 ? (
+                    <Button variant="outline" onClick={() => setPage(page - 1)}>
+                      Back
+                    </Button>
+                  ) : null}
+                  {page < lastPage ? (
+                    <Button variant="outline" onClick={() => setPage(page + 1)}>
+                      Next
+                    </Button>
+                  ) : null}
+                </>
+              }
+            >
+              {lastPage > 1 ? `Page ${page} of ${lastPage}` : plural(homework.data?.total ?? 0, 'piece')}
+            </ListFoot>
+          </>
         )}
-        {lastPage > 1 ? (
-          <div className="flex items-center justify-between gap-3 border-t border-slate-100 px-5 py-3 text-xs text-slate-500">
-            <Button
-              size="sm"
-              variant="outline"
-              disabled={page <= 1}
-              onClick={() => setPage((p) => p - 1)}
-            >
-              Previous
-            </Button>
-            Page {page} of {lastPage}
-            <Button
-              size="sm"
-              variant="outline"
-              disabled={page >= lastPage}
-              onClick={() => setPage((p) => p + 1)}
-            >
-              Next
-            </Button>
-          </div>
-        ) : null}
-      </Card>
+      </Panel>
 
-      {isCreating && targets.data ? (
-        <GiveHomeworkModal targets={targets.data} onClose={() => setIsCreating(false)} />
-      ) : null}
+      {giving && targets.data ? <GiveHomeworkModal targets={targets.data} onClose={() => setGiving(false)} /> : null}
     </div>
   );
 }

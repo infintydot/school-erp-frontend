@@ -1,31 +1,38 @@
 import { useState } from 'react';
-import { ArrowLeft, Trash2 } from 'lucide-react';
+import { ChevronLeft } from 'lucide-react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import { useToast } from '@/app/providers/ToastContext';
 import { getSafeErrorMessage } from '@/api/errors';
 import { AlertBanner } from '@/shared/components/ui/AlertBanner';
-import { Badge } from '@/shared/components/ui/Badge';
-import { Button } from '@/shared/components/ui/Button';
-import { Card } from '@/shared/components/ui/Card';
 import { ConfirmDeleteModal } from '@/shared/components/ui/ConfirmDeleteModal';
 import { PageHeader, SkeletonBlock } from '@/shared/components/ui/DataDisplay';
-import { TabsList, TabsRoot, TabsTrigger } from '@/shared/components/ui/Primitives';
-import { formatDateShort, formatDateTime } from '@/shared/lib/formatters';
-import { ReviewModal } from '../components/ReviewModal';
-import { STATUS_LABELS } from '../homeworkFormat';
+import { SelectInput } from '@/shared/components/ui/FormControls';
+import { Chip, EmptyLine, Panel, RemoveButton, type ChipTone } from '@/shared/components/ui/Kit';
+import { useToast } from '@/app/providers/ToastContext';
+import { cn } from '@/shared/lib/cn';
+import { formatDateShort } from '@/shared/lib/formatters';
+import { classLabel, plural } from '@/shared/lib/labels';
+import { ReviewPanels } from '../components/ReviewPanels';
 import type { HomeworkRosterRow } from '../homeworkTypes';
 import { useDeleteHomework, useHomeworkDetail } from '../useHomework';
 
 const needsReview = (row: HomeworkRosterRow) => row.status === 'submitted' || row.status === 'late';
 
 const FILTERS = {
-  all: { label: 'All', match: () => true },
   review: { label: 'To review', match: needsReview },
-  missing: { label: 'Not submitted', match: (row) => row.status === 'missing' },
-  returned: { label: 'Returned', match: (row) => row.status === 'returned' },
+  missing: { label: 'Not handed in', match: (row) => row.status === 'missing' },
+  returned: { label: 'Sent back', match: (row) => row.status === 'returned' },
   reviewed: { label: 'Reviewed', match: (row) => row.status === 'reviewed' },
+  all: { label: 'Everyone', match: () => true },
 } satisfies Record<string, { label: string; match: (row: HomeworkRosterRow) => boolean }>;
 type FilterKey = keyof typeof FILTERS;
+
+function badge(row: HomeworkRosterRow, maxMarks: number | null): { label: string; tone: ChipTone } {
+  if (row.status === 'missing') return { label: 'Not yet', tone: 'grey' };
+  if (row.status === 'returned') return { label: 'Sent back', tone: 'amber' };
+  if (row.status === 'reviewed') return { label: row.marksObtained !== null ? `${row.marksObtained} of ${maxMarks}` : 'Reviewed', tone: 'grey' };
+  if ((row.attemptNumber ?? 1) > 1) return { label: 'Corrected', tone: 'violet' };
+  return row.isLate || row.status === 'late' ? { label: 'Late', tone: 'amber' } : { label: 'New', tone: 'blue' };
+}
 
 export function HomeworkDetailPage() {
   const { homeworkId = '' } = useParams();
@@ -33,42 +40,42 @@ export function HomeworkDetailPage() {
   const { toast } = useToast();
   const detail = useHomeworkDetail(homeworkId);
   const remove = useDeleteHomework();
-  const [filter, setFilter] = useState<FilterKey>('all');
-  const [openRow, setOpenRow] = useState<HomeworkRosterRow | null>(null);
-  const [isConfirmingDelete, setIsConfirmingDelete] = useState(false);
+  const [chosenFilter, setFilter] = useState<FilterKey | null>(null);
+  const [pickedId, setPickedId] = useState<string | null>(null);
+  const [confirming, setConfirming] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
 
-  const backLink = (
-    <Link
-      to="/subject-teacher/homework"
-      className="inline-flex items-center gap-1 text-xs font-medium text-slate-600 hover:text-slate-900"
-    >
-      <ArrowLeft className="h-3.5 w-3.5" /> All homework
+  const back = (
+    <Link to="/subject-teacher/homework" className="inline-flex min-h-10 items-center gap-1 text-sm font-semibold text-brand-700 hover:underline">
+      <ChevronLeft className="size-4" /> All homework
     </Link>
   );
-
   if (!detail.data) {
     return (
       <div className="space-y-4">
-        {backLink}
-        {detail.error ? (
-          <AlertBanner variant="error" message={getSafeErrorMessage(detail.error)} />
-        ) : (
-          <SkeletonBlock className="h-48" />
-        )}
+        {back}
+        {detail.error ? <AlertBanner variant="error" message={getSafeErrorMessage(detail.error)} /> : <SkeletonBlock className="h-96" />}
       </div>
     );
   }
 
   const { homework, students, canReview, isPastDue } = detail.data;
+  const waiting = students.filter(needsReview);
+  const filter = chosenFilter ?? (waiting.length > 0 ? 'review' : 'all');
   const rows = students.filter(FILTERS[filter].match);
-  const submittedCount = students.filter((row) => row.status !== 'missing').length;
+  const picked = students.find((s) => s.studentId === pickedId) ?? rows.find((s) => s.submissionId) ?? rows[0];
+  const handedIn = students.filter((row) => row.status !== 'missing').length;
 
-  const handleDelete = async () => {
+  const openNext = () => {
+    const next = waiting.find((row) => row.studentId !== picked?.studentId);
+    setPickedId(next?.studentId ?? null);
+    if (!next && filter === 'review') setFilter('all');
+  };
+  const deleteAll = async () => {
     setDeleteError(null);
     try {
       await remove.mutateAsync(homework.id);
-      toast({ title: 'Homework deleted', description: homework.title, variant: 'success' });
+      toast({ title: 'Homework deleted', variant: 'success' });
       navigate('/subject-teacher/homework', { replace: true });
     } catch (err) {
       setDeleteError(getSafeErrorMessage(err));
@@ -76,118 +83,85 @@ export function HomeworkDetailPage() {
   };
 
   return (
-    <div className="space-y-5">
-      {backLink}
+    <div className="space-y-4">
+      {back}
       <PageHeader
         title={homework.title}
-        subtitle={`Grade ${homework.gradeName}-${homework.section} • ${homework.subjectName} • Due ${formatDateShort(homework.dueDate)} • ${
-          homework.maxMarks === null ? 'Feedback only' : `${homework.maxMarks} marks`
-        }`}
-        badge={isPastDue ? <Badge tone="slate">Due date passed</Badge> : null}
-        actions={
-          <Button variant="outline" onClick={() => setIsConfirmingDelete(true)}>
-            <Trash2 className="h-4 w-4 text-rose-600" /> Delete
-          </Button>
-        }
+        subtitle={`${classLabel(homework)} ${homework.subjectName}, ${isPastDue ? 'was due' : 'due'} ${formatDateShort(homework.dueDate)}, ${homework.maxMarks === null ? 'feedback only' : `out of ${homework.maxMarks}`}`}
+        actions={<RemoveButton onClick={() => setConfirming(true)}>Delete homework</RemoveButton>}
       />
-      {detail.error ? (
-        <AlertBanner variant="error" message={getSafeErrorMessage(detail.error)} />
-      ) : null}
-      <p className="max-w-3xl text-sm break-words whitespace-pre-wrap text-slate-700">
-        {homework.description}
-      </p>
+      <p className="max-w-3xl text-sm break-words whitespace-pre-wrap text-slate-700">{homework.description}</p>
 
-      <TabsRoot value={filter} onValueChange={(value) => setFilter(value as FilterKey)}>
-        <TabsList>
-          {(Object.keys(FILTERS) as FilterKey[]).map((key) => (
-            <TabsTrigger key={key} value={key}>
-              {FILTERS[key].label} ({students.filter(FILTERS[key].match).length})
-            </TabsTrigger>
-          ))}
-        </TabsList>
-      </TabsRoot>
-
-      <Card>
-        {rows.length === 0 ? (
-          <p className="p-6 text-center text-sm text-slate-500">
-            {students.length === 0 ? 'This class has no students yet.' : 'No students in this list.'}
-          </p>
-        ) : (
-          <ul className="divide-y divide-slate-100">
+      <div className="grid items-start gap-6 text-sm lg:grid-cols-[minmax(230px,1fr)_minmax(0,3fr)]">
+        <Panel flush title={waiting.length > 0 ? `${waiting.length} to review` : `${handedIn} of ${students.length} handed in`}>
+          <div className="px-5 pb-3.5">
+            <SelectInput
+              aria-label="Show"
+              value={filter}
+              onChange={(e) => {
+                setFilter(e.target.value as FilterKey);
+                setPickedId(null);
+              }}
+            >
+              {(Object.keys(FILTERS) as FilterKey[]).map((key) => (
+                <option key={key} value={key}>
+                  {FILTERS[key].label}, {students.filter(FILTERS[key].match).length}
+                </option>
+              ))}
+            </SelectInput>
+          </div>
+          {rows.length === 0 ? <EmptyLine>{students.length === 0 ? 'This class has no students yet.' : 'No one in this list.'}</EmptyLine> : null}
+          <ul className="max-h-[560px] overflow-y-auto">
             {rows.map((row) => {
-              const [label, tone] = STATUS_LABELS[row.status];
+              const on = row.studentId === picked?.studentId;
+              const mark = badge(row, homework.maxMarks);
               return (
-                <li
-                  key={row.studentId}
-                  className="flex flex-wrap items-center justify-between gap-3 px-5 py-3"
-                >
-                  <div className="min-w-0 space-y-1">
-                    <p className="text-sm font-medium text-slate-900">
-                      {row.fullName}
-                      {row.rollNumber ? (
-                        <span className="ml-2 text-xs font-normal text-slate-500">
-                          Roll {row.rollNumber}
-                        </span>
-                      ) : null}
-                    </p>
-                    <p className="flex flex-wrap items-center gap-1.5 text-xs text-slate-500">
-                      <Badge tone={tone}>{label}</Badge>
-                      {row.isLate && row.status !== 'late' ? <Badge tone="amber">Late</Badge> : null}
-                      {row.attemptNumber && row.attemptNumber > 1 ? (
-                        <Badge tone="slate">Version {row.attemptNumber}</Badge>
-                      ) : null}
-                      {row.submittedAt ? formatDateTime(row.submittedAt) : null}
-                    </p>
-                  </div>
-                  <div className="flex items-center gap-3">
-                    {row.marksObtained !== null ? (
-                      <span className="text-sm font-semibold text-slate-900 tabular-nums">
-                        {row.marksObtained} / {homework.maxMarks}
-                      </span>
-                    ) : null}
-                    {row.submissionId ? (
-                      <Button
-                        size="sm"
-                        variant={canReview && needsReview(row) ? 'primary' : 'outline'}
-                        aria-label={`Open work from ${row.fullName}`}
-                        onClick={() => setOpenRow(row)}
-                      >
-                        {canReview && needsReview(row) ? 'Review' : 'View'}
-                      </Button>
-                    ) : null}
-                  </div>
+                <li key={row.studentId} className="border-t border-hairline">
+                  <button
+                    type="button"
+                    aria-pressed={on}
+                    onClick={() => {
+                      setPickedId(row.studentId);
+                      document.getElementById('work')?.scrollIntoView({ block: 'nearest' });
+                    }}
+                    className={cn('flex min-h-[52px] w-full cursor-pointer items-center justify-between gap-2 px-5 text-left', on ? 'bg-brand-50/60 text-brand-700' : 'hover:bg-slate-50')}
+                  >
+                    <span className="font-semibold">{row.fullName}</span>
+                    <Chip tone={mark.tone}>{mark.label}</Chip>
+                  </button>
                 </li>
               );
             })}
           </ul>
-        )}
-      </Card>
+        </Panel>
+        {picked?.submissionId ? (
+          <ReviewPanels
+            key={picked.submissionId}
+            homework={homework}
+            row={{ ...picked, submissionId: picked.submissionId }}
+            canReview={canReview}
+            hasNext={waiting.some((row) => row.studentId !== picked.studentId)}
+            onDone={openNext}
+          />
+        ) : picked ? (
+          <Panel id="work" title={picked.fullName}>
+            <p className="text-slate-600">Nothing handed in yet.</p>
+          </Panel>
+        ) : null}
+      </div>
 
-      {openRow?.submissionId ? (
-        <ReviewModal
-          key={openRow.submissionId}
-          homework={homework}
-          row={{ ...openRow, submissionId: openRow.submissionId }}
-          canReview={canReview}
-          onClose={() => setOpenRow(null)}
-        />
-      ) : null}
       <ConfirmDeleteModal
-        open={isConfirmingDelete}
+        open={confirming}
         onOpenChange={(open) => {
-          setIsConfirmingDelete(open);
+          setConfirming(open);
           setDeleteError(null);
         }}
-        title="Delete Homework"
+        title="Delete homework"
         itemName={homework.title}
-        description={
-          submittedCount > 0
-            ? `This also deletes the work, files, marks and feedback of ${submittedCount} student${submittedCount === 1 ? '' : 's'}.`
-            : undefined
-        }
+        description={handedIn > 0 ? `This also deletes the work, files, marks and feedback of ${plural(handedIn, 'student')}.` : undefined}
         error={deleteError}
         isLoading={remove.isPending}
-        onConfirm={handleDelete}
+        onConfirm={deleteAll}
       />
     </div>
   );

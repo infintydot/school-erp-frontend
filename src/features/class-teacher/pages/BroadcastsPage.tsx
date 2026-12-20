@@ -1,161 +1,115 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
-import { MessageSquare, Send, Trash2 } from 'lucide-react';
+import { Send } from 'lucide-react';
 import { getSafeErrorMessage } from '@/api/errors';
-import { useAuth } from '@/app/providers/AuthContext';
 import { useToast } from '@/app/providers/ToastContext';
-import { useClasses } from '@/features/school-admin/hooks/useSchoolAdmin';
 import { AlertBanner } from '@/shared/components/ui/AlertBanner';
-import { Badge } from '@/shared/components/ui/Badge';
 import { Button } from '@/shared/components/ui/Button';
-import { Card, CardContent, CardHeader } from '@/shared/components/ui/Card';
-import { PageHeader } from '@/shared/components/ui/DataDisplay';
+import { PageHeader, SkeletonBlock } from '@/shared/components/ui/DataDisplay';
 import { FieldWrapper, Input, SelectInput, Textarea } from '@/shared/components/ui/FormControls';
+import { EmptyLine, Note, Panel, RemoveButton, RemoveDialog, Split } from '@/shared/components/ui/Kit';
 import { formatDateTime } from '@/shared/lib/formatters';
+import { classLabel } from '@/shared/lib/labels';
 import { applyApiErrorsToForm } from '@/shared/lib/validation';
-import {
-  useBroadcastHistory,
-  useDeleteBroadcast,
-  useSendBroadcast,
-} from '../hooks/useClassTeacher';
+import { useOwnClasses } from '../hooks/useOwnClasses';
+import { useBroadcastHistory, useDeleteBroadcast, useSendBroadcast } from '../hooks/useClassTeacher';
 import { parentBroadcastSchema, type ParentBroadcastInput } from '../schemas/classTeacherSchemas';
+import type { ClassTeacherBroadcastLog } from '../types/classTeacherTypes';
 
 export function BroadcastsPage() {
-  const { user } = useAuth();
-  const { toast } = useToast();
-  const classes = useClasses();
-  const sendBroadcast = useSendBroadcast();
-  const deleteBroadcast = useDeleteBroadcast();
-  const [formErr, setFormErr] = useState<string | null>(null);
-
-  const form = useForm<ParentBroadcastInput>({
-    resolver: zodResolver(parentBroadcastSchema),
-    defaultValues: {
-      classId: '',
-      category: 'material_bring',
-      title: '',
-      message: '',
-    },
-  });
-
-  const watchedClassId = form.watch('classId');
-  const activeClassId = watchedClassId || user?.assignedClassId || classes.data?.[0]?.id || null;
-  const history = useBroadcastHistory(activeClassId);
-
-  useEffect(() => {
-    const preferred = user?.assignedClassId || classes.data?.[0]?.id;
-    if (!form.getValues('classId') && preferred) {
-      form.setValue('classId', preferred);
-    }
-  }, [classes.data, form, user?.assignedClassId]);
-
-  const onSubmit = async (vals: ParentBroadcastInput) => {
-    setFormErr(null);
-    try {
-      await sendBroadcast.mutateAsync(vals);
-      toast({
-        title: 'Broadcast Sent',
-        description: 'Structured alert delivered to class parents.',
-        variant: 'success',
-      });
-      form.reset({ ...vals, title: '', message: '' });
-    } catch (err) {
-      setFormErr(applyApiErrorsToForm(err, form.setError));
-    }
-  };
+  const { own, isSuccess } = useOwnClasses();
+  const remove = useDeleteBroadcast();
+  const [chosen, setChosen] = useState('');
+  const [deleting, setDeleting] = useState<ClassTeacherBroadcastLog | null>(null);
+  const current = own.find((c) => c.id === chosen) ?? own[0];
+  const classId = current?.id ?? '';
+  const history = useBroadcastHistory(classId || null);
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
       <PageHeader
-        title="Structured Parent Broadcasts"
-        subtitle="Send clear classroom reminders (e.g. 'Bring Science record note tomorrow') without 24/7 unstructured chat."
+        title="Messages to parents"
+        actions={
+          own.length > 1 ? (
+            <div className="w-32">
+              <SelectInput aria-label="Class" className="h-11" value={classId} onChange={(e) => setChosen(e.target.value)}>
+                {own.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {classLabel(c)}
+                  </option>
+                ))}
+              </SelectInput>
+            </div>
+          ) : undefined
+        }
       />
-
-      <div className="grid gap-6 lg:grid-cols-12">
-        <Card className="lg:col-span-5">
-          <CardHeader title="New Class Broadcast" action={<MessageSquare className="h-4 w-4 text-teal-700" />} />
-          <CardContent>
-            <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-3" noValidate>
-              {formErr ? <AlertBanner variant="error" message={formErr} /> : null}
-              <FieldWrapper label="Class" required error={form.formState.errors.classId?.message}>
-                <SelectInput {...form.register('classId')}>
-                  <option value="">Select class</option>
-                  {(classes.data ?? []).map((c) => (
-                    <option key={c.id} value={c.id}>
-                      Grade {c.gradeName}-{c.section}
-                    </option>
-                  ))}
-                </SelectInput>
-              </FieldWrapper>
-              <FieldWrapper label="Alert Category" required>
-                <SelectInput {...form.register('category')}>
-                  <option value="material_bring">Bring Book / Record Note</option>
-                  <option value="test_alert">Tomorrow Test Prep</option>
-                  <option value="homework_reminder">Homework Reminder</option>
-                  <option value="general">General Note</option>
-                </SelectInput>
-              </FieldWrapper>
-              <FieldWrapper label="Title" required error={form.formState.errors.title?.message}>
-                <Input placeholder="Bring Science Record Note" {...form.register('title')} />
-              </FieldWrapper>
-              <FieldWrapper label="Message" required error={form.formState.errors.message?.message}>
-                <Textarea placeholder="Please ensure students carry their signed record notebook tomorrow..." {...form.register('message')} />
-              </FieldWrapper>
-              <Button type="submit" className="w-full" isLoading={sendBroadcast.isPending}>
-                <Send className="h-4 w-4" /> Send Broadcast Alert
-              </Button>
-            </form>
-          </CardContent>
-        </Card>
-
-        <Card className="lg:col-span-7">
-          <CardHeader
-            title="Sent Broadcasts"
-            description="Persisted broadcast history for the selected class."
-          />
-          <CardContent className="divide-y divide-slate-100 p-0">
-            {(history.data ?? []).length === 0 ? (
-              <p className="p-6 text-center text-sm text-slate-500">No broadcasts sent in this session.</p>
-            ) : (
-              (history.data ?? []).map((b) => (
-                <div key={b.id} className="px-5 py-3.5">
-                  <div className="flex items-center justify-between gap-2">
-                    <p className="text-sm font-semibold text-slate-900">{b.title}</p>
-                    <div className="flex items-center gap-1.5">
-                      <Badge tone="teal">{b.category.replace('_', ' ')}</Badge>
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        aria-label={`Delete broadcast ${b.title}`}
-                        onClick={async () => {
-                          try {
-                            await deleteBroadcast.mutateAsync({
-                              id: b.id,
-                              classId: activeClassId ?? undefined,
-                            });
-                            toast({ title: 'Broadcast Deleted', variant: 'success' });
-                          } catch (err) {
-                            toast({
-                              title: 'Delete Failed',
-                              description: getSafeErrorMessage(err),
-                              variant: 'error',
-                            });
-                          }
-                        }}
-                      >
-                        <Trash2 className="h-3.5 w-3.5 text-rose-600" />
-                      </Button>
-                    </div>
-                  </div>
-                  <p className="mt-1 text-xs text-slate-600">{b.message}</p>
-                  <p className="mt-1 text-[11px] text-slate-400">{formatDateTime(b.sentAt)}</p>
-                </div>
-              ))
-            )}
-          </CardContent>
-        </Card>
-      </div>
+      {isSuccess && !current ? <Note tone="amber">Only a class teacher can write to parents, and you have no class of your own yet. The school office can set this.</Note> : null}
+      {current ? (
+      <Split even>
+        <MessageForm key={classId} classId={classId} className={classLabel(current)} />
+        <Panel flush title="Sent">
+          {history.error ? (
+            <div className="p-5">
+              <AlertBanner variant="error" message={getSafeErrorMessage(history.error)} />
+            </div>
+          ) : null}
+          {history.isLoading ? <SkeletonBlock className="m-5 h-32" /> : null}
+          {history.data?.length === 0 ? <EmptyLine>No messages sent yet.</EmptyLine> : null}
+          {(history.data ?? []).map((m) => (
+            <article key={m.id} className="border-t border-hairline px-5 py-3 sm:px-6">
+              <h3 className="font-sans text-sm font-semibold">{m.title}</h3>
+              <p className="break-words whitespace-pre-wrap text-slate-700">{m.message}</p>
+              <div className="flex items-center justify-between gap-3 text-[13px] text-slate-600">
+                {formatDateTime(m.sentAt)}
+                <RemoveButton label={`Delete ${m.title}`} onClick={() => setDeleting(m)} />
+              </div>
+            </article>
+          ))}
+        </Panel>
+      </Split>
+      ) : null}
+      {deleting ? (
+        <RemoveDialog title="Delete message" name={deleting.title} onClose={() => setDeleting(null)} onRemove={() => remove.mutateAsync({ id: deleting.id, classId })} />
+      ) : null}
     </div>
+  );
+}
+
+function MessageForm({ classId, className }: { classId: string; className: string }) {
+  const { toast } = useToast();
+  const send = useSendBroadcast();
+  const [error, setError] = useState<string | null>(null);
+  const form = useForm<ParentBroadcastInput>({
+    resolver: zodResolver(parentBroadcastSchema),
+    defaultValues: { classId, category: 'general', title: '', message: '' },
+  });
+  const { errors } = form.formState;
+  const save = async (values: ParentBroadcastInput) => {
+    setError(null);
+    try {
+      await send.mutateAsync(values);
+      toast({ title: `Sent to the parents of ${className}`, variant: 'success' });
+      form.reset({ ...values, title: '', message: '' });
+    } catch (err) {
+      setError(applyApiErrorsToForm(err, form.setError));
+    }
+  };
+  return (
+    <Panel title="New message">
+      <form onSubmit={form.handleSubmit(save)} className="space-y-3.5" noValidate>
+        <FieldWrapper label="Title" htmlFor="ms-title" required error={errors.title ? 'Enter a title of at least 3 letters' : undefined}>
+          <Input id="ms-title" className="h-11" placeholder="Bring chart paper on Tuesday" hasError={Boolean(errors.title)} {...form.register('title')} />
+        </FieldWrapper>
+        <FieldWrapper label="Message" htmlFor="ms-body" required error={errors.message ? 'Write a message of at least 5 letters' : undefined}>
+          <Textarea id="ms-body" rows={4} hasError={Boolean(errors.message)} {...form.register('message')} />
+        </FieldWrapper>
+        {errors.classId ? <AlertBanner variant="error" message="You have no class yet. Ask the school office." /> : null}
+        {error ? <AlertBanner variant="error" message={error} /> : null}
+        <Button type="submit" size="lg" className="h-12 w-full text-base" isLoading={send.isPending}>
+          <Send className="size-4" /> Send to {className}
+        </Button>
+      </form>
+    </Panel>
   );
 }

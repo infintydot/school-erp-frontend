@@ -1,8 +1,8 @@
 /** Same colours as the score bands in shared/lib/scoreBands.ts. */
 export const BAND_COLORS = {
-  weak: '#f43f5e',
-  average: '#f59e0b',
-  good: '#0d9488',
-  high: '#059669',
-  absent: '#94a3b8',
+  weak: '#b42336',
+  average: '#d99a35',
+  good: '#8fa8ff',
+  high: '#2450d6',
+  absent: '#7d84a3',
 } as const;

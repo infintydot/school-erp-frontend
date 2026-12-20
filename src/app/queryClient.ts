@@ -5,7 +5,8 @@ export const appQueryClient = new QueryClient({
   defaultOptions: {
     queries: {
       staleTime: 30_000,
-      gcTime: 5 * 60_000,
+      // Pages visited before open at once, and are refreshed in the background.
+      gcTime: 30 * 60_000,
       refetchOnWindowFocus: false,
       retry: (failureCount, error) => {
         if (error instanceof ApiError && [400, 401, 403, 404, 429].includes(error.status)) {

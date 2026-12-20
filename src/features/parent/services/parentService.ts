@@ -6,6 +6,7 @@ import type { DigitalReceiptDTO } from '@/features/school-admin/types/schoolAdmi
 import type { BookPtaInput, ParentCheckoutInput } from '../schemas/parentSchemas';
 import type {
   CheckoutSessionDTO,
+  ChildAttendanceDay,
   ChildBehaviorActivityItem,
   ChildFeesSummaryDTO,
   ChildOverviewDTO,
@@ -121,7 +122,8 @@ export const parentService = {
       for (const p of raw.payments) {
         if (p && typeof p === 'object') {
           const rec = p as Record<string, unknown>;
-          if (typeof rec.ledgerId === 'string' && typeof rec.receiptNumber === 'string') {
+          // An order that was started but never paid has a receipt number too.
+          if (rec.status === 'captured' && typeof rec.ledgerId === 'string' && typeof rec.receiptNumber === 'string') {
             if (!receiptByLedgerId.has(rec.ledgerId)) {
               receiptByLedgerId.set(rec.ledgerId, rec.receiptNumber);
             }
@@ -255,6 +257,9 @@ export const parentService = {
             : typeof firstStop?.name === 'string'
               ? firstStop.name
               : null,
+      tripStatus: String(route.tripStatus ?? 'idle'),
+      stops: stops.map((s) => (s && typeof s === 'object' ? String((s as Record<string, unknown>).name ?? '') : String(s))).filter(Boolean),
+      dropStop: typeof raw.dropStopName === 'string' ? raw.dropStopName : null,
       latitude: typeof latVal === 'number' ? latVal : null,
       longitude: typeof lngVal === 'number' ? lngVal : null,
       speedKmh:
@@ -270,6 +275,15 @@ export const parentService = {
             ? raw.updatedAt
             : undefined,
     };
+  },
+
+  /** The last 90 days with a register. */
+  async getChildAttendance(studentId: string): Promise<ChildAttendanceDay[]> {
+    const raw = await apiRequest<Record<string, unknown>>(API_ENDPOINTS.parent.childActivity(studentId));
+    return extractList<Record<string, unknown>>(raw, ['attendanceHistory']).map((day) => ({
+      date: String(day.attendanceDate ?? '').slice(0, 10),
+      status: String(day.status ?? ''),
+    }));
   },
 
   async getChildBehaviorActivity(studentId: string): Promise<ChildBehaviorActivityItem[]> {

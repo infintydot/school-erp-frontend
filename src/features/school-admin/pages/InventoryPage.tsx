@@ -1,29 +1,22 @@
-import { useMemo, useState } from 'react';
-import { useForm } from 'react-hook-form';
+import { useState } from 'react';
+import { useForm, useWatch } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
-import {
-  AlertTriangle,
-  Boxes,
-  Calendar,
-  FolderPlus,
-  Minus,
-  Plus,
-  Tag,
-  Trash2,
-} from 'lucide-react';
+import { Minus, Plus, Printer } from 'lucide-react';
 import { getSafeErrorMessage } from '@/api/errors';
 import { useAuth } from '@/app/providers/AuthContext';
 import { useToast } from '@/app/providers/ToastContext';
 import { AlertBanner } from '@/shared/components/ui/AlertBanner';
-import { Badge } from '@/shared/components/ui/Badge';
 import { Button } from '@/shared/components/ui/Button';
-import { Card, CardContent, CardHeader } from '@/shared/components/ui/Card';
-import { ConfirmDeleteModal } from '@/shared/components/ui/ConfirmDeleteModal';
-import { EmptyState, PageHeader, SkeletonBlock } from '@/shared/components/ui/DataDisplay';
-import { FieldWrapper, Input, SelectInput } from '@/shared/components/ui/FormControls';
+import { PageHeader, SkeletonBlock } from '@/shared/components/ui/DataDisplay';
+import { FieldWrapper, Input } from '@/shared/components/ui/FormControls';
+import { DataTable, EmptyLine, Figure, Meter, NameCell, Panel, RemoveButton, RemoveDialog, Row, Split } from '@/shared/components/ui/Kit';
+import { Modal } from '@/shared/components/ui/Modal';
+import { cn } from '@/shared/lib/cn';
 import { formatCurrencyMinor, formatDateShort } from '@/shared/lib/formatters';
+import { plainLabel, plural, todayIso } from '@/shared/lib/labels';
+import { applyApiErrorsToForm } from '@/shared/lib/validation';
 import { canDeleteImportant } from '@/shared/types/auth';
-import { FinanceSubNav } from '../components/FinanceSubNav';
+import { CategoryField } from '../components/CategoryField';
 import {
   useAddInventoryCategory,
   useAdjustInventoryStock,
@@ -35,567 +28,231 @@ import {
 import { createInventorySchema, type CreateInventoryInput } from '../schemas/schoolAdminSchemas';
 import type { InventoryItem } from '../types/schoolAdminTypes';
 
-const FALLBACK_INVENTORY_CATEGORIES = [
-  'uniform',
-  'book',
-  'lab_equipment',
-  'sports',
-  'furniture',
-  'stationery',
-  'electronics',
-  'other',
-];
-
-function formatMonthHeading(ym: string): string {
-  if (!/^\d{4}-\d{2}$/.test(ym)) return ym;
-  const [y, m] = ym.split('-');
-  const d = new Date(Number(y), Number(m) - 1, 1);
-  return d.toLocaleDateString('en-IN', { month: 'long', year: 'numeric' });
-}
-
-function formatCategoryLabel(cat: string): string {
-  return cat
-    .replace(/[_-]+/g, ' ')
-    .replace(/\b\w/g, (c) => c.toUpperCase());
-}
+const COMMON_CATEGORIES = ['uniform', 'book', 'lab_equipment', 'sports', 'furniture', 'stationery', 'electronics', 'other'];
+const valueOf = (items: InventoryItem[]) => items.reduce((total, i) => total + i.quantity * i.unitPriceMinorUnits, 0);
+const isLow = (item: InventoryItem) => item.quantity <= item.reorderLevel;
 
 export function InventoryPage() {
   const { user } = useAuth();
   const { toast } = useToast();
   const canDelete = canDeleteImportant(user, 'expenses', 'accounts');
+  const [month, setMonth] = useState('');
+  const [category, setCategory] = useState<string | null>(null);
+  const [search, setSearch] = useState('');
+  const [adding, setAdding] = useState(false);
+  const [deleting, setDeleting] = useState<InventoryItem | null>(null);
+  const inventory = useInventorySummary({ month: month || undefined });
+  const adjust = useAdjustInventoryStock();
+  const remove = useDeleteInventoryItem();
 
-  const [monthFilter, setMonthFilter] = useState('');
-  const [categoryFilter, setCategoryFilter] = useState('');
-  const [addingCustomCat, setAddingCustomCat] = useState(false);
-  const [newCategoryName, setNewCategoryName] = useState('');
-  const [formErr, setFormErr] = useState<string | null>(null);
-  const [savedNotice, setSavedNotice] = useState<string | null>(null);
-  const [deleteTarget, setDeleteTarget] = useState<InventoryItem | null>(null);
-  const [deleteErr, setDeleteErr] = useState<string | null>(null);
+  const items = inventory.data?.items ?? [];
+  const groups = [...new Set(items.map((i) => i.category || 'other'))]
+    .map((name) => ({ name, value: valueOf(items.filter((i) => (i.category || 'other') === name)) }))
+    .sort((a, b) => b.value - a.value);
+  const text = search.trim().toLowerCase();
+  const shown = items
+    .filter((i) => !category || (i.category || 'other') === category)
+    .filter((i) => !text || `${i.name} ${i.sku}`.toLowerCase().includes(text))
+    .sort((a, b) => a.name.localeCompare(b.name));
+  const low = shown.filter(isLow);
+  const enough = shown.filter((i) => !isLow(i));
 
-  const inventoryQuery = useInventorySummary({
-    month: monthFilter || undefined,
-    category: categoryFilter || undefined,
-  });
-  const categoriesQuery = useInventoryCategories();
-  const createItem = useCreateInventoryItem();
-  const addCategory = useAddInventoryCategory();
-  const adjustStock = useAdjustInventoryStock();
-  const deleteItem = useDeleteInventoryItem();
-
-  const categoryOptions = useMemo(() => {
-    const merged = new Set<string>([
-      ...FALLBACK_INVENTORY_CATEGORIES,
-      ...(categoriesQuery.data ?? []),
-      ...(inventoryQuery.data?.categories ?? []),
-    ]);
-    return Array.from(merged).sort((a, b) => a.localeCompare(b));
-  }, [categoriesQuery.data, inventoryQuery.data?.categories]);
-
-  const form = useForm<CreateInventoryInput>({
-    resolver: zodResolver(createInventorySchema),
-    defaultValues: {
-      sku: '',
-      name: '',
-      category: 'uniform',
-      quantity: 20,
-      reorderLevel: 5,
-      unitPriceRupees: 450,
-      purchaseDate: new Date().toISOString().slice(0, 10),
-    },
-  });
-
-  const handleAddCategory = async () => {
-    const clean = newCategoryName.trim();
-    if (clean.length < 2) {
-      setFormErr('Enter a category name with at least 2 characters.');
-      return;
-    }
-    setFormErr(null);
-    try {
-      await addCategory.mutateAsync(clean);
-      form.setValue('category', clean, { shouldValidate: true });
-      setNewCategoryName('');
-      setAddingCustomCat(false);
-      setSavedNotice(
-        `Category "${formatCategoryLabel(clean)}" saved successfully and added to the dropdown.`,
-      );
-      toast({
-        title: 'Saved successfully',
-        description: `New inventory category "${formatCategoryLabel(clean)}" is now saved in the dropdown.`,
-        variant: 'success',
-      });
-    } catch (err) {
-      setFormErr(getSafeErrorMessage(err));
-    }
-  };
-
-  const onSubmit = async (vals: CreateInventoryInput) => {
-    setFormErr(null);
-    setSavedNotice(null);
-    try {
-      await createItem.mutateAsync(vals);
-      const msg = `Inventory item "${vals.name}" (${vals.quantity} units) saved successfully.`;
-      setSavedNotice(msg);
-      toast({
-        title: 'Saved successfully',
-        description: msg,
-        variant: 'success',
-      });
-      form.reset({
-        sku: '',
-        name: '',
-        category: vals.category,
-        quantity: 10,
-        reorderLevel: 5,
-        unitPriceRupees: 0,
-        purchaseDate: vals.purchaseDate,
-      });
-    } catch (err) {
-      setFormErr(getSafeErrorMessage(err));
-    }
-  };
-
-  const handleAdjustStock = async (item: InventoryItem, delta: number) => {
+  const change = async (item: InventoryItem, delta: number) => {
     if (item.quantity + delta < 0) return;
     try {
-      await adjustStock.mutateAsync({ itemId: item.id, delta });
-      toast({
-        title: 'Saved successfully',
-        description: `${item.name} stock updated to ${item.quantity + delta}.`,
-        variant: 'success',
-      });
+      await adjust.mutateAsync({ itemId: item.id, delta });
     } catch (err) {
-      toast({ title: 'Update Failed', description: getSafeErrorMessage(err), variant: 'error' });
+      toast({ title: `Could not change ${item.name}`, description: getSafeErrorMessage(err), variant: 'error' });
     }
   };
 
-  const handleConfirmDelete = async () => {
-    if (!deleteTarget) return;
-    setDeleteErr(null);
-    try {
-      await deleteItem.mutateAsync(deleteTarget.id);
-      toast({
-        title: 'Deleted successfully',
-        description: `Removed "${deleteTarget.name}" (${deleteTarget.sku}) from inventory.`,
-        variant: 'success',
-      });
-      setDeleteTarget(null);
-    } catch (err) {
-      setDeleteErr(getSafeErrorMessage(err));
-    }
-  };
-
-  const items = useMemo(() => inventoryQuery.data?.items ?? [], [inventoryQuery.data?.items]);
-
-  const totalInventoryValueMinor = useMemo(
-    () => items.reduce((sum, i) => sum + i.quantity * i.unitPriceMinorUnits, 0),
-    [items],
+  const table = (rows: InventoryItem[]) => (
+    <DataTable
+      min={640}
+      columns={[
+        { label: 'Item', width: 30 },
+        { label: 'In stock', width: 28 },
+        { label: 'Order at', width: 11, align: 'right' },
+        { label: 'Value', width: 13, align: 'right' },
+        { label: 'Change', width: 18, align: 'right' },
+      ]}
+    >
+      {rows.map((item) => {
+        const scale = Math.max(item.quantity, item.reorderLevel * 2, 1) * 1.1;
+        return (
+          <Row key={item.id}>
+            <NameCell
+              name={item.name}
+              detail={[item.sku, plainLabel(item.category || 'other'), item.purchaseDate ? `bought ${formatDateShort(item.purchaseDate)}` : null].filter(Boolean).join(', ')}
+            />
+            <td>
+              <div className="flex items-center gap-3">
+                <strong className="w-12 text-right font-semibold">{item.quantity.toLocaleString('en-IN')}</strong>
+                <Meter
+                  percent={(item.quantity / scale) * 100}
+                  mark={(item.reorderLevel / scale) * 100}
+                  warn={isLow(item)}
+                  label={`${item.quantity} in stock, order more at ${item.reorderLevel}`}
+                />
+              </div>
+            </td>
+            <td className="text-right">{item.reorderLevel}</td>
+            <td className="text-right">{formatCurrencyMinor(item.quantity * item.unitPriceMinorUnits)}</td>
+            <td>
+              <div className="flex items-center justify-end gap-1.5 print:hidden">
+                <Button variant="outline" className="px-2.5" aria-label={`Take out one ${item.name}`} disabled={item.quantity <= 0 || adjust.isPending} onClick={() => void change(item, -1)}>
+                  <Minus className="size-4" />
+                </Button>
+                <Button variant="outline" className="px-2.5" aria-label={`Add one ${item.name}`} disabled={adjust.isPending} onClick={() => void change(item, 1)}>
+                  <Plus className="size-4" />
+                </Button>
+                {canDelete ? <RemoveButton label={`Delete ${item.name}`} onClick={() => setDeleting(item)} /> : null}
+              </div>
+            </td>
+          </Row>
+        );
+      })}
+    </DataTable>
   );
-  const lowStockCount = useMemo(
-    () => items.filter((i) => i.quantity <= i.reorderLevel).length,
-    [items],
-  );
-
-  const monthlyGroups = useMemo(() => {
-    const monthMap = new Map<
-      string,
-      {
-        month: string;
-        totalValueMinor: number;
-        totalQty: number;
-        categories: Map<
-          string,
-          { category: string; totalValueMinor: number; totalQty: number; items: InventoryItem[] }
-        >;
-      }
-    >();
-
-    for (const item of items) {
-      const dateStr = item.purchaseDate || item.createdAt || '';
-      const month = dateStr.slice(0, 7) || 'Unknown';
-      const cat = item.category || 'other';
-      const itemVal = item.quantity * item.unitPriceMinorUnits;
-
-      let mEntry = monthMap.get(month);
-      if (!mEntry) {
-        mEntry = { month, totalValueMinor: 0, totalQty: 0, categories: new Map() };
-        monthMap.set(month, mEntry);
-      }
-      mEntry.totalValueMinor += itemVal;
-      mEntry.totalQty += item.quantity;
-
-      let cEntry = mEntry.categories.get(cat);
-      if (!cEntry) {
-        cEntry = { category: cat, totalValueMinor: 0, totalQty: 0, items: [] };
-        mEntry.categories.set(cat, cEntry);
-      }
-      cEntry.totalValueMinor += itemVal;
-      cEntry.totalQty += item.quantity;
-      cEntry.items.push(item);
-    }
-
-    return Array.from(monthMap.values())
-      .sort((a, b) => b.month.localeCompare(a.month))
-      .map((m) => ({
-        month: m.month,
-        totalValueMinor: m.totalValueMinor,
-        totalQty: m.totalQty,
-        categories: Array.from(m.categories.values()).sort(
-          (a, b) => b.totalValueMinor - a.totalValueMinor,
-        ),
-      }));
-  }, [items]);
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
       <PageHeader
-        eyebrow="Finance & Operations"
-        title="Inventory & Stock Ledger"
-        subtitle="Monitor uniforms, books, lab equipment, and campus stock across monthly category totals."
+        title="Inventory"
         actions={
-          <div className="flex flex-wrap items-center gap-2">
-            <Input
-              type="month"
-              value={monthFilter}
-              onChange={(e) => setMonthFilter(e.target.value)}
-              className="w-40"
-              aria-label="Filter by month"
-            />
-            <SelectInput
-              value={categoryFilter}
-              onChange={(e) => setCategoryFilter(e.target.value)}
-              className="w-44"
-              aria-label="Filter by category"
-            >
-              <option value="">All Categories</option>
-              {categoryOptions.map((cat) => (
-                <option key={cat} value={cat}>
-                  {formatCategoryLabel(cat)}
-                </option>
-              ))}
-            </SelectInput>
-            {monthFilter || categoryFilter ? (
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => {
-                  setMonthFilter('');
-                  setCategoryFilter('');
-                }}
-              >
-                Clear Filters
-              </Button>
-            ) : null}
-          </div>
+          <>
+            <Input type="search" aria-label="Find an item" placeholder="Find an item" className="h-11 w-52" value={search} onChange={(e) => setSearch(e.target.value)} />
+            <Button size="lg" onClick={() => setAdding(true)}>
+              <Plus className="size-[18px]" /> Add item
+            </Button>
+          </>
         }
       />
-
-      <FinanceSubNav />
-
-      {savedNotice ? (
-        <AlertBanner variant="success" title="Saved successfully" message={savedNotice} />
-      ) : null}
-
-      {inventoryQuery.error ? (
-        <AlertBanner variant="error" message={getSafeErrorMessage(inventoryQuery.error)} />
-      ) : null}
-
-      <div className="grid gap-6 lg:grid-cols-12">
-        {/* Left: Add Inventory Item Form */}
-        <Card className="lg:col-span-4">
-          <CardHeader
-            title="Add Inventory Item"
-            description="Create a new stock item or add a custom category that will stay in the dropdown next time."
-            action={<Boxes className="h-4 w-4 text-teal-700" />}
-          />
-          <CardContent>
-            <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-3" noValidate>
-              {formErr ? <AlertBanner variant="error" message={formErr} /> : null}
-
-              <div className="grid grid-cols-2 gap-3">
-                <FieldWrapper label="SKU / Code" required error={form.formState.errors.sku?.message}>
-                  <Input placeholder="UNI-M-01" {...form.register('sku')} />
-                </FieldWrapper>
-                <FieldWrapper
-                  label="Purchase Date"
-                  required
-                  error={form.formState.errors.purchaseDate?.message}
-                >
-                  <Input type="date" {...form.register('purchaseDate')} />
-                </FieldWrapper>
-              </div>
-
-              <FieldWrapper label="Item Name" required error={form.formState.errors.name?.message}>
-                <Input placeholder="e.g. Science Lab Beaker Set" {...form.register('name')} />
-              </FieldWrapper>
-
-              <FieldWrapper
-                label="Category"
-                required
-                error={form.formState.errors.category?.message}
+      {inventory.error ? <AlertBanner variant="error" message={getSafeErrorMessage(inventory.error)} /> : null}
+      {inventory.isLoading ? (
+        <SkeletonBlock className="h-96" />
+      ) : (
+        <Split className="lg:grid-cols-[minmax(0,2.2fr)_minmax(260px,1fr)]">
+          <div className="min-w-0 space-y-6">
+            {low.length > 0 ? (
+              <Panel
+                flush
+                className="print-area"
+                title={`${plural(low.length, 'item')} ${low.length === 1 ? 'is' : 'are'} running low`}
+                action={
+                  <Button variant="outline" className="print:hidden" onClick={() => window.print()}>
+                    <Printer className="size-4" /> Print this list
+                  </Button>
+                }
               >
-                <div className="space-y-2">
-                  <div className="flex gap-2">
-                    <SelectInput {...form.register('category')} className="flex-1">
-                      {categoryOptions.map((cat) => (
-                        <option key={cat} value={cat}>
-                          {formatCategoryLabel(cat)}
-                        </option>
-                      ))}
-                    </SelectInput>
-                    <Button
+                {table(low)}
+              </Panel>
+            ) : null}
+            <Panel flush title="Enough in stock">
+              {enough.length > 0 ? table(enough) : <EmptyLine>{items.length === 0 ? 'Nothing in stock yet. Add the first item.' : 'Nothing to show here.'}</EmptyLine>}
+            </Panel>
+          </div>
+          <Panel title="Stock">
+            <Figure value={formatCurrencyMinor(valueOf(items))}>Value of everything in stock</Figure>
+            {groups.length > 0 ? (
+              <div className="-mx-2 space-y-1">
+                {groups.map((group) => {
+                  const on = group.name === category;
+                  return (
+                    <button
+                      key={group.name}
                       type="button"
-                      variant="outline"
-                      size="sm"
-                      onClick={() => setAddingCustomCat((v) => !v)}
-                      title="Add a new custom category"
+                      aria-pressed={on}
+                      onClick={() => setCategory(on ? null : group.name)}
+                      className={cn('block w-full cursor-pointer rounded-lg px-2 py-2 text-left', on ? 'bg-brand-50 text-brand-700' : 'hover:bg-slate-50')}
                     >
-                      <FolderPlus className="h-4 w-4" />
-                    </Button>
-                  </div>
-
-                  {addingCustomCat ? (
-                    <div className="flex gap-2 rounded-xl border border-teal-200 bg-teal-50/50 p-2">
-                      <Input
-                        value={newCategoryName}
-                        onChange={(e) => setNewCategoryName(e.target.value)}
-                        placeholder="New category (e.g. Musical Instruments)"
-                        className="h-9 text-xs"
-                      />
-                      <Button
-                        type="button"
-                        size="sm"
-                        isLoading={addCategory.isPending}
-                        onClick={() => void handleAddCategory()}
-                      >
-                        Add
-                      </Button>
-                    </div>
-                  ) : null}
-                </div>
-              </FieldWrapper>
-
-              <div className="grid grid-cols-3 gap-2">
-                <FieldWrapper
-                  label="Quantity"
-                  required
-                  error={form.formState.errors.quantity?.message}
-                >
-                  <Input
-                    type="number"
-                    min={0}
-                    {...form.register('quantity', { valueAsNumber: true })}
-                  />
-                </FieldWrapper>
-                <FieldWrapper
-                  label="Reorder At"
-                  required
-                  error={form.formState.errors.reorderLevel?.message}
-                >
-                  <Input
-                    type="number"
-                    min={0}
-                    {...form.register('reorderLevel', { valueAsNumber: true })}
-                  />
-                </FieldWrapper>
-                <FieldWrapper
-                  label="Unit Cost (₹)"
-                  required
-                  error={form.formState.errors.unitPriceRupees?.message}
-                >
-                  <Input
-                    type="number"
-                    min={0}
-                    step="0.01"
-                    {...form.register('unitPriceRupees', { valueAsNumber: true })}
-                  />
-                </FieldWrapper>
-              </div>
-
-              <Button type="submit" className="w-full" isLoading={createItem.isPending}>
-                <Plus className="h-4 w-4" /> Save Inventory Item
-              </Button>
-            </form>
-          </CardContent>
-        </Card>
-
-        {/* Right: Monthly-Wise Category Breakdown */}
-        <div className="space-y-4 lg:col-span-8">
-          <Card>
-            <CardContent className="flex flex-wrap items-center justify-between gap-4 py-4">
-              <div>
-                <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">
-                  Total Inventory Value
-                </p>
-                <p className="tabular-nums mt-0.5 text-2xl font-bold tracking-tight text-slate-900">
-                  {formatCurrencyMinor(totalInventoryValueMinor)}
-                </p>
-              </div>
-              <div className="flex flex-wrap gap-2">
-                <Badge tone="teal">{items.length} SKU(s)</Badge>
-                <Badge tone="indigo">{categoryOptions.length} Categories</Badge>
-                {lowStockCount > 0 ? (
-                  <Badge tone="rose">
-                    <AlertTriangle className="h-3 w-3" /> {lowStockCount} Low Stock
-                  </Badge>
-                ) : (
-                  <Badge tone="emerald">Stock Healthy</Badge>
-                )}
-              </div>
-            </CardContent>
-          </Card>
-
-          {inventoryQuery.isLoading ? (
-            <div className="space-y-3">
-              <SkeletonBlock className="h-32" />
-              <SkeletonBlock className="h-32" />
-            </div>
-          ) : monthlyGroups.length === 0 ? (
-            <Card>
-              <CardContent className="py-10">
-                <EmptyState
-                  icon={<Boxes className="h-5 w-5" />}
-                  title="No inventory items recorded"
-                  description="Add stock items on the left. Items will be grouped month by month and by category."
-                />
-              </CardContent>
-            </Card>
-          ) : (
-            monthlyGroups.map((mGroup) => (
-              <Card key={mGroup.month}>
-                <CardHeader
-                  title={formatMonthHeading(mGroup.month)}
-                  description={`${mGroup.categories.length} categories • ${mGroup.totalQty} total units`}
-                  action={
-                    <div className="flex items-center gap-2">
-                      <Calendar className="h-4 w-4 text-teal-700" />
-                      <span className="text-base font-bold text-teal-900">
-                        {formatCurrencyMinor(mGroup.totalValueMinor)}
+                      <span className="mb-1.5 flex justify-between gap-3">
+                        <span>{plainLabel(group.name)}</span>
+                        <span>{formatCurrencyMinor(group.value)}</span>
                       </span>
-                    </div>
-                  }
-                />
-                <CardContent className="space-y-4">
-                  <div className="flex flex-wrap gap-2">
-                    {mGroup.categories.map((catGroup) => (
-                      <div
-                        key={catGroup.category}
-                        className="flex items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs"
-                      >
-                        <Tag className="h-3 w-3 text-teal-700" />
-                        <span className="font-semibold text-slate-700">
-                          {formatCategoryLabel(catGroup.category)}:
-                        </span>
-                        <span className="font-mono font-bold text-slate-900">
-                          {catGroup.totalQty} units ({formatCurrencyMinor(catGroup.totalValueMinor)})
-                        </span>
-                      </div>
-                    ))}
-                  </div>
+                      <Meter percent={groups[0]!.value > 0 ? (group.value / groups[0]!.value) * 100 : 0} label={`Value of ${plainLabel(group.name)}`} />
+                    </button>
+                  );
+                })}
+              </div>
+            ) : null}
+            <p className="text-slate-600">Select a category to see only its items. The dark line on a bar is when to order more.</p>
+            <FieldWrapper label="Bought in" htmlFor="iv-month" hint="Leave empty for any month.">
+              <Input id="iv-month" type="month" value={month} onChange={(e) => setMonth(e.target.value)} />
+            </FieldWrapper>
+          </Panel>
+        </Split>
+      )}
 
-                  <div className="space-y-3">
-                    {mGroup.categories.map((catGroup) => (
-                      <div
-                        key={catGroup.category}
-                        className="overflow-hidden rounded-xl border border-slate-200/80"
-                      >
-                        <div className="flex items-center justify-between bg-slate-50/90 px-4 py-2 text-xs font-semibold text-slate-700">
-                          <span className="flex items-center gap-1.5">
-                            <Badge tone="teal">{formatCategoryLabel(catGroup.category)}</Badge>
-                            <span className="text-slate-500">
-                              {catGroup.items.length} SKU(s) • {catGroup.totalQty} units
-                            </span>
-                          </span>
-                          <span className="font-mono text-slate-900">
-                            Value: {formatCurrencyMinor(catGroup.totalValueMinor)}
-                          </span>
-                        </div>
-                        <div className="divide-y divide-slate-100">
-                          {catGroup.items.map((item) => {
-                            const isLow = item.quantity <= item.reorderLevel;
-                            return (
-                              <div
-                                key={item.id}
-                                className="flex flex-wrap items-center justify-between gap-3 px-4 py-2.5 text-sm"
-                              >
-                                <div className="min-w-0">
-                                  <div className="flex flex-wrap items-center gap-2">
-                                    <p className="font-semibold text-slate-900">{item.name}</p>
-                                    <span className="font-mono text-xs text-slate-500">
-                                      {item.sku}
-                                    </span>
-                                    {isLow ? (
-                                      <Badge tone="rose">Low Stock (≤ {item.reorderLevel})</Badge>
-                                    ) : null}
-                                  </div>
-                                  <p className="text-xs text-slate-500">
-                                    Unit: {formatCurrencyMinor(item.unitPriceMinorUnits)} • Total:{' '}
-                                    {formatCurrencyMinor(item.quantity * item.unitPriceMinorUnits)}
-                                    {item.purchaseDate
-                                      ? ` • Date: ${formatDateShort(item.purchaseDate)}`
-                                      : ''}
-                                  </p>
-                                </div>
-                                <div className="flex shrink-0 items-center gap-1.5">
-                                  <Button
-                                    size="sm"
-                                    variant="outline"
-                                    disabled={item.quantity <= 0 || adjustStock.isPending}
-                                    onClick={() => void handleAdjustStock(item, -1)}
-                                    aria-label={`Decrease stock for ${item.name}`}
-                                  >
-                                    <Minus className="h-3 w-3" />
-                                  </Button>
-                                  <Badge tone={isLow ? 'rose' : 'emerald'} className="min-w-14 justify-center font-mono">
-                                    {item.quantity} qty
-                                  </Badge>
-                                  <Button
-                                    size="sm"
-                                    variant="outline"
-                                    disabled={adjustStock.isPending}
-                                    onClick={() => void handleAdjustStock(item, 1)}
-                                    aria-label={`Increase stock for ${item.name}`}
-                                  >
-                                    <Plus className="h-3 w-3" />
-                                  </Button>
-                                  {canDelete ? (
-                                    <Button
-                                      size="sm"
-                                      variant="ghost"
-                                      aria-label={`Delete ${item.name}`}
-                                      onClick={() => {
-                                        setDeleteErr(null);
-                                        setDeleteTarget(item);
-                                      }}
-                                    >
-                                      <Trash2 className="h-3.5 w-3.5 text-rose-600" />
-                                    </Button>
-                                  ) : null}
-                                </div>
-                              </div>
-                            );
-                          })}
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                </CardContent>
-              </Card>
-            ))
-          )}
-        </div>
-      </div>
-
-      <ConfirmDeleteModal
-        open={Boolean(deleteTarget)}
-        onOpenChange={(o) => !o && setDeleteTarget(null)}
-        title="Delete Inventory Item"
-        itemName={deleteTarget ? `${deleteTarget.name} (${deleteTarget.sku})` : ''}
-        error={deleteErr}
-        isLoading={deleteItem.isPending}
-        onConfirm={handleConfirmDelete}
-      />
+      <Modal open={adding} onOpenChange={setAdding} title="Add an item">
+        {adding ? <ItemForm usedCategories={inventory.data?.categories ?? []} onSaved={() => setAdding(false)} /> : null}
+      </Modal>
+      {deleting ? (
+        <RemoveDialog title="Delete item" name={`${deleting.name} (${deleting.sku})`} onClose={() => setDeleting(null)} onRemove={() => remove.mutateAsync(deleting.id)} />
+      ) : null}
     </div>
+  );
+}
+
+function ItemForm({ usedCategories, onSaved }: { usedCategories: string[]; onSaved: () => void }) {
+  const { toast } = useToast();
+  const create = useCreateInventoryItem();
+  const addCategory = useAddInventoryCategory();
+  const categories = useInventoryCategories();
+  const [error, setError] = useState<string | null>(null);
+  const form = useForm<CreateInventoryInput>({
+    resolver: zodResolver(createInventorySchema),
+    defaultValues: { sku: '', name: '', category: 'uniform', reorderLevel: 5, purchaseDate: todayIso() },
+  });
+  const { errors } = form.formState;
+  const category = useWatch({ control: form.control, name: 'category' });
+  const options = [...new Set([...COMMON_CATEGORIES, ...(categories.data ?? []), ...usedCategories])].sort();
+
+  const save = async (values: CreateInventoryInput) => {
+    setError(null);
+    try {
+      await create.mutateAsync(values);
+      toast({ title: `${values.name} added`, variant: 'success' });
+      onSaved();
+    } catch (err) {
+      setError(applyApiErrorsToForm(err, form.setError));
+    }
+  };
+  return (
+    <form onSubmit={form.handleSubmit(save)} className="space-y-3.5" noValidate>
+      <FieldWrapper label="Item" htmlFor="iv-name" required error={errors.name?.message}>
+        <Input id="iv-name" placeholder="Uniform shirt, size M" hasError={Boolean(errors.name)} {...form.register('name')} />
+      </FieldWrapper>
+      <div className="grid grid-cols-2 gap-3">
+        <FieldWrapper label="Item code" htmlFor="iv-sku" required error={errors.sku ? 'Enter a code' : undefined}>
+          <Input id="iv-sku" placeholder="UNI-M-01" hasError={Boolean(errors.sku)} {...form.register('sku')} />
+        </FieldWrapper>
+        <FieldWrapper label="Bought on" htmlFor="iv-date" required error={errors.purchaseDate?.message}>
+          <Input id="iv-date" type="date" {...form.register('purchaseDate')} />
+        </FieldWrapper>
+      </div>
+      <CategoryField
+        id="iv-category"
+        options={options}
+        value={category}
+        onChange={(value) => form.setValue('category', value, { shouldValidate: true })}
+        onAdd={(name) => addCategory.mutateAsync(name)}
+      />
+      <div className="grid grid-cols-3 gap-3">
+        <FieldWrapper label="How many" htmlFor="iv-qty" required error={errors.quantity ? 'Enter a number' : undefined}>
+          <Input id="iv-qty" type="number" min={0} hasError={Boolean(errors.quantity)} {...form.register('quantity', { valueAsNumber: true })} />
+        </FieldWrapper>
+        <FieldWrapper label="Order more at" htmlFor="iv-low" required error={errors.reorderLevel ? 'Enter a number' : undefined}>
+          <Input id="iv-low" type="number" min={0} hasError={Boolean(errors.reorderLevel)} {...form.register('reorderLevel', { valueAsNumber: true })} />
+        </FieldWrapper>
+        <FieldWrapper label="Price each (₹)" htmlFor="iv-price" required error={errors.unitPriceRupees ? 'Enter a price' : undefined}>
+          <Input id="iv-price" type="number" min={0} step="0.01" hasError={Boolean(errors.unitPriceRupees)} {...form.register('unitPriceRupees', { valueAsNumber: true })} />
+        </FieldWrapper>
+      </div>
+      {error ? <AlertBanner variant="error" message={error} /> : null}
+      <Button type="submit" size="lg" className="w-full" isLoading={create.isPending}>
+        Add item
+      </Button>
+    </form>
   );
 }

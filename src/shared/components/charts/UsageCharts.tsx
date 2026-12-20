@@ -1,9 +1,9 @@
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { formatAxisCount, formatBucket } from './usageFormat';
 
-const SERIES = '#13685a';
-const GRID = '#e2e8e5';
-const AXIS_TICK = { fontSize: 12, fill: '#5c7069' };
+const SERIES = '#2c5deb';
+const GRID = '#e4e7f2';
+const AXIS_TICK = { fontSize: 12, fill: '#5f6685' };
 
 type NumberKey<T> = { [K in keyof T]: T[K] extends number ? K : never }[keyof T] & string;
 
@@ -48,9 +48,9 @@ export function UsageTrendChart<T extends { date: string }>({
             allowDecimals={data.some((point) => !Number.isInteger(point.value))}
           />
           <Tooltip
-            cursor={{ fill: 'rgb(16 72 63 / 6%)' }}
+            cursor={{ fill: 'rgb(36 80 214 / 6%)' }}
             contentStyle={{ borderRadius: 8, borderColor: GRID, fontSize: 13 }}
-            itemStyle={{ color: '#172b27' }}
+            itemStyle={{ color: '#14182b' }}
             labelFormatter={(date) => formatBucket(String(date))}
             formatter={(value) => [format(Number(value)), label]}
           />

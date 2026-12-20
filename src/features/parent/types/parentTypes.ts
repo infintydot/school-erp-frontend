@@ -60,6 +60,11 @@ export interface ChildBehaviorActivityItem {
   createdAt: string;
 }
 
+export interface ChildAttendanceDay {
+  date: string;
+  status: string;
+}
+
 export interface ChildTeacherNoteItem {
   id: string;
   title: string;
@@ -75,6 +80,10 @@ export interface LiveBusDTO {
   driverPhone: string;
   etaMinutes?: number | null;
   nextStop?: string | null;
+  /** idle, pickup_started, at_school, drop_started or completed. */
+  tripStatus: string;
+  stops: string[];
+  dropStop?: string | null;
   latitude: number | null;
   longitude: number | null;
   speedKmh?: number;

@@ -1,7 +1,6 @@
 import { apiRequest } from '@/api/client';
 import { API_ENDPOINTS } from '@/api/endpoints';
 import type {
-  AiQuestionPaperInput,
   CreateExamInput,
   ExamSectionInput,
   SaveMarksInput,
@@ -11,7 +10,6 @@ import type {
   ClassAnalytics,
   DoubtTicketItem,
   ExamMarksSheet,
-  GeneratedQuestionPaper,
   SyllabusChapterItem,
   TeacherExamItem,
 } from '../types/subjectTeacherTypes';
@@ -28,8 +26,6 @@ function extractList<T>(raw: unknown, keys: string[]): T[] {
   return [];
 }
 
-// TODO: wire backend endpoint when AI question paper generator is added to openapi.json
-let mockQuestionBank: GeneratedQuestionPaper[] = [];
 
 export const subjectTeacherService = {
   async createExam(
@@ -167,61 +163,5 @@ export const subjectTeacherService = {
     await apiRequest<unknown>(API_ENDPOINTS.teachers.syllabusDetail(id), {
       method: 'DELETE',
     });
-  },
-
-  // TODO: wire backend endpoint (e.g. POST /api/v1/teachers/question-papers/generate)
-  async generateQuestionPaper(input: AiQuestionPaperInput): Promise<GeneratedQuestionPaper> {
-    const paper: GeneratedQuestionPaper = {
-      id: `qp-${Date.now()}`,
-      title: `${input.subjectName} — Grade ${input.gradeLabel} (${input.difficulty.toUpperCase()})`,
-      subjectName: input.subjectName,
-      gradeLabel: input.gradeLabel,
-      difficulty: input.difficulty,
-      totalMarks: input.totalMarks,
-      chapters: input.chapters,
-      createdAt: new Date().toISOString(),
-      sections: [
-        {
-          heading: 'Section A — Concept Check & Keywords (2 Marks Each)',
-          questions: [
-            {
-              qNo: 1,
-              text: `Define the core principles covered in ${input.chapters} with one labeled example.`,
-              marks: 2,
-            },
-            {
-              qNo: 2,
-              text: `Identify two key formulas or rules from ${input.chapters} and state their units/conditions.`,
-              marks: 2,
-            },
-          ],
-        },
-        {
-          heading: 'Section B — Application & Analytical Problems (5 Marks Each)',
-          questions: [
-            {
-              qNo: 3,
-              text: `Apply the concepts of ${input.chapters} to solve a multi-step real-world classroom scenario.`,
-              marks: 5,
-            },
-            {
-              qNo: 4,
-              text:
-                input.difficulty === 'hots' || input.difficulty === 'hard'
-                  ? `HOTS Challenge: Compare two alternative solution paths for ${input.chapters} and justify efficiency.`
-                  : `Explain step-by-step derivation and flowchart summary for ${input.chapters}.`,
-              marks: 5,
-            },
-          ],
-        },
-      ],
-    };
-    mockQuestionBank = [paper, ...mockQuestionBank];
-    return Promise.resolve(paper);
-  },
-
-  // TODO: wire backend endpoint (e.g. GET /api/v1/teachers/question-bank)
-  async listQuestionBank(): Promise<GeneratedQuestionPaper[]> {
-    return Promise.resolve([...mockQuestionBank]);
   },
 };

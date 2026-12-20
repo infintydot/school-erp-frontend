@@ -189,8 +189,8 @@ export function StaffDocumentsModal({
           </div>
 
           {canManage ? (
-            <div className="space-y-3 rounded-xl border border-teal-200/80 bg-teal-50/40 p-3.5">
-              <p className="text-xs font-semibold text-teal-950">
+            <div className="space-y-3 rounded-xl border border-brand-200/80 bg-brand-50/40 p-3.5">
+              <p className="text-xs font-semibold text-brand-950">
                 Upload Aadhaar, PAN, or Certificate
               </p>
               <div className="grid gap-3 sm:grid-cols-2">
@@ -223,7 +223,7 @@ export function StaffDocumentsModal({
                   />
                 </FieldWrapper>
                 <FieldWrapper label="Select File (PDF, PNG, JPG, WEBP — max 10 MB)">
-                  <label className="flex h-10 cursor-pointer items-center justify-center gap-2 rounded-xl border border-dashed border-teal-400 bg-white px-3 text-xs font-semibold text-teal-800 hover:bg-teal-50">
+                  <label className="flex h-10 cursor-pointer items-center justify-center gap-2 rounded-xl border border-dashed border-brand-400 bg-white px-3 text-xs font-semibold text-brand-800 hover:bg-brand-50">
                     <Upload className="h-3.5 w-3.5" />
                     <span>{uploadMutation.isPending ? 'Uploading...' : 'Choose & Upload File'}</span>
                     <input
@@ -265,7 +265,7 @@ export function StaffDocumentsModal({
                     >
                       <div className="min-w-0 flex-1 space-y-1">
                         <div className="flex flex-wrap items-center gap-1.5">
-                          <FileText className="h-3.5 w-3.5 shrink-0 text-teal-700" />
+                          <FileText className="h-3.5 w-3.5 shrink-0 text-brand-700" />
                           <span className="font-semibold text-slate-900">{doc.title}</span>
                           <Badge tone={DOC_STATUS_TONE[doc.verificationStatus] ?? 'slate'}>
                             {doc.verificationStatus}
@@ -306,7 +306,7 @@ export function StaffDocumentsModal({
                             aria-label={`Verify ${doc.fileName}`}
                             onClick={() => void handleVerify(doc, 'verified')}
                           >
-                            <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600" />
+                            <CheckCircle2 className="h-3.5 w-3.5 text-brand-600" />
                           </Button>
                         ) : null}
                         {canManage && doc.verificationStatus !== 'rejected' ? (

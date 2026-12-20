@@ -2,7 +2,6 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { classTeacherService } from '../services/classTeacherService';
 import type {
   BehaviorRatingInput,
-  BulkAttendanceInput,
   ParentBroadcastInput,
   PtaResolutionInput,
 } from '../schemas/classTeacherSchemas';
@@ -33,12 +32,6 @@ export function useTeacherPtaList() {
   return useQuery({
     queryKey: classTeacherKeys.pta,
     queryFn: () => classTeacherService.listPtaRequests(),
-  });
-}
-
-export function useMarkBulkAttendance() {
-  return useMutation({
-    mutationFn: (payload: BulkAttendanceInput) => classTeacherService.markBulkAttendance(payload),
   });
 }
 

@@ -2,60 +2,66 @@ import { lazy, Suspense, useEffect } from 'react';
 import { BrowserRouter, Navigate, Route, Routes, useSearchParams } from 'react-router-dom';
 import { useAuth } from '@/app/providers/AuthContext';
 import { useTenant } from '@/app/providers/TenantContext';
+import { lazyPage } from '@/app/lazyPage';
 import { FeatureGuard } from '@/app/guards/FeatureGuard';
 import { FeeIsolationGuard } from '@/app/guards/FeeIsolationGuard';
 import { ProtectedRoute } from '@/app/guards/ProtectedRoute';
 import { RoleGuard } from '@/app/guards/RoleGuard';
 import { TenantGuard } from '@/app/guards/TenantGuard';
 import { LoginPage } from '@/features/auth/pages/LoginPage';
-import { MyLeavesPage } from '@/features/auth/pages/MyLeavesPage';
-import { SettingsPage } from '@/features/auth/pages/SettingsPage';
-import { AttendancePage } from '@/features/class-teacher/pages/AttendancePage';
-import { BehaviorPage } from '@/features/class-teacher/pages/BehaviorPage';
-import { BroadcastsPage } from '@/features/class-teacher/pages/BroadcastsPage';
-import { ClassRosterPage } from '@/features/class-teacher/pages/ClassRosterPage';
-import { ClassStudentProfilePage } from '@/features/class-teacher/pages/ClassStudentProfilePage';
-import { ClassTimetablePage } from '@/features/class-teacher/pages/ClassTimetablePage';
-import { MyClassPage } from '@/features/class-teacher/pages/MyClassPage';
-import { PtaSchedulerPage } from '@/features/class-teacher/pages/PtaSchedulerPage';
-import { HomeworkDetailPage } from '@/features/homework/pages/HomeworkDetailPage';
-import { StudentHomeworkPage } from '@/features/homework/pages/StudentHomeworkPage';
-import { TeacherHomeworkPage } from '@/features/homework/pages/TeacherHomeworkPage';
-import { PublicJoinPage } from '@/features/onboarding/pages/PublicJoinPage';
-import { ParentActivityPage } from '@/features/parent/pages/ParentActivityPage';
-import { ParentBusPage } from '@/features/parent/pages/ParentBusPage';
-import { ParentFeesPage } from '@/features/parent/pages/ParentFeesPage';
-import { ParentOverviewPage } from '@/features/parent/pages/ParentOverviewPage';
-import { ParentPtaPage } from '@/features/parent/pages/ParentPtaPage';
-import { AcademicsPage } from '@/features/school-admin/pages/AcademicsPage';
-import { AnnouncementsPage } from '@/features/school-admin/pages/AnnouncementsPage';
-import { DirectoryPage } from '@/features/school-admin/pages/DirectoryPage';
-import { ExamTimetablePage } from '@/features/school-admin/pages/ExamTimetablePage';
-import { ExpensesPage } from '@/features/school-admin/pages/ExpensesPage';
-import { FeesFinancePage } from '@/features/school-admin/pages/FeesFinancePage';
-import { HrPayrollPage } from '@/features/school-admin/pages/HrPayrollPage';
-import { InventoryPage } from '@/features/school-admin/pages/InventoryPage';
-import { SchoolDashboardPage } from '@/features/school-admin/pages/SchoolDashboardPage';
-import { TransportPage } from '@/features/school-admin/pages/TransportPage';
-import { VanDriverPortalPage } from '@/features/van-driver/pages/VanDriverPortalPage';
-import { StudentAiNotesPage } from '@/features/student/pages/StudentAiNotesPage';
-import { StudentDashboardPage } from '@/features/student/pages/StudentDashboardPage';
-import { StudentDoubtsPage } from '@/features/student/pages/StudentDoubtsPage';
-import { StudentLibraryPage } from '@/features/student/pages/StudentLibraryPage';
-import { StudentGoalsPage } from '@/features/student/pages/StudentGoalsPage';
-import { AiDoubtChatPage } from '@/features/student/pages/AiDoubtChatPage';
-import { KnowledgeBasePage } from '@/features/subject-teacher/pages/KnowledgeBasePage';
-import { SchoolAiUsagePage } from '@/features/school-admin/pages/SchoolAiUsagePage';
-import { StudentAiUsagePage } from '@/features/subject-teacher/pages/StudentAiUsagePage';
-import { StudentProgressPage } from '@/features/student/pages/StudentProgressPage';
-import { AiQuestionPaperPage } from '@/features/subject-teacher/pages/AiQuestionPaperPage';
-import { DoubtQueuePage } from '@/features/subject-teacher/pages/DoubtQueuePage';
-import { MarksBucketingPage } from '@/features/subject-teacher/pages/MarksBucketingPage';
-import { SubjectExamsPage } from '@/features/subject-teacher/pages/SubjectExamsPage';
-import { SyllabusTrackerPage } from '@/features/subject-teacher/pages/SyllabusTrackerPage';
 import { AppShell } from '@/shared/layouts/AppShell';
 import { getDefaultRouteForRole } from '@/shared/types/auth';
 
+const MyLeavesPage = lazyPage(() => import('@/features/auth/pages/MyLeavesPage'), 'MyLeavesPage');
+const SettingsPage = lazyPage(() => import('@/features/auth/pages/SettingsPage'), 'SettingsPage');
+const AiHelpPage = lazyPage(() => import('@/features/class-teacher/pages/AiHelpPage'), 'AiHelpPage');
+const AttendancePage = lazyPage(() => import('@/features/class-teacher/pages/AttendancePage'), 'AttendancePage');
+const BehaviorPage = lazyPage(() => import('@/features/class-teacher/pages/BehaviorPage'), 'BehaviorPage');
+const BroadcastsPage = lazyPage(() => import('@/features/class-teacher/pages/BroadcastsPage'), 'BroadcastsPage');
+const ClassRosterPage = lazyPage(() => import('@/features/class-teacher/pages/ClassRosterPage'), 'ClassRosterPage');
+const ClassStudentProfilePage = lazyPage(() => import('@/features/class-teacher/pages/ClassStudentProfilePage'), 'ClassStudentProfilePage');
+const ClassTimetablePage = lazyPage(() => import('@/features/class-teacher/pages/ClassTimetablePage'), 'ClassTimetablePage');
+const PtaSchedulerPage = lazyPage(() => import('@/features/class-teacher/pages/PtaSchedulerPage'), 'PtaSchedulerPage');
+const HomeworkDetailPage = lazyPage(() => import('@/features/homework/pages/HomeworkDetailPage'), 'HomeworkDetailPage');
+const StudentHomeworkPage = lazyPage(() => import('@/features/homework/pages/StudentHomeworkPage'), 'StudentHomeworkPage');
+const TeacherHomeworkPage = lazyPage(() => import('@/features/homework/pages/TeacherHomeworkPage'), 'TeacherHomeworkPage');
+const PublicJoinPage = lazyPage(() => import('@/features/onboarding/pages/PublicJoinPage'), 'PublicJoinPage');
+const ParentActivityPage = lazyPage(() => import('@/features/parent/pages/ParentActivityPage'), 'ParentActivityPage');
+const ParentBusPage = lazyPage(() => import('@/features/parent/pages/ParentBusPage'), 'ParentBusPage');
+const ParentFeesPage = lazyPage(() => import('@/features/parent/pages/ParentFeesPage'), 'ParentFeesPage');
+const ParentOverviewPage = lazyPage(() => import('@/features/parent/pages/ParentOverviewPage'), 'ParentOverviewPage');
+const ParentPtaPage = lazyPage(() => import('@/features/parent/pages/ParentPtaPage'), 'ParentPtaPage');
+const AcademicsPage = lazyPage(() => import('@/features/school-admin/pages/AcademicsPage'), 'AcademicsPage');
+const AnnouncementsPage = lazyPage(() => import('@/features/school-admin/pages/AnnouncementsPage'), 'AnnouncementsPage');
+const DirectoryPage = lazyPage(() => import('@/features/school-admin/pages/DirectoryPage'), 'DirectoryPage');
+const CoverTeachersPage = lazyPage(() => import('@/features/school-admin/pages/CoverTeachersPage'), 'CoverTeachersPage');
+const ExamTimetablePage = lazyPage(() => import('@/features/school-admin/pages/ExamTimetablePage'), 'ExamTimetablePage');
+const ExpensesPage = lazyPage(() => import('@/features/school-admin/pages/ExpensesPage'), 'ExpensesPage');
+const FeesFinancePage = lazyPage(() => import('@/features/school-admin/pages/FeesFinancePage'), 'FeesFinancePage');
+const HrPayrollPage = lazyPage(() => import('@/features/school-admin/pages/HrPayrollPage'), 'HrPayrollPage');
+const InventoryPage = lazyPage(() => import('@/features/school-admin/pages/InventoryPage'), 'InventoryPage');
+const SchoolDashboardPage = lazyPage(() => import('@/features/school-admin/pages/SchoolDashboardPage'), 'SchoolDashboardPage');
+const TransportPage = lazyPage(() => import('@/features/school-admin/pages/TransportPage'), 'TransportPage');
+const DriverNoticesPage = lazyPage(() => import('@/features/van-driver/pages/DriverNoticesPage'), 'DriverNoticesPage');
+const VanDriverPortalPage = lazyPage(() => import('@/features/van-driver/pages/VanDriverPortalPage'), 'VanDriverPortalPage');
+const StudentAiNotesPage = lazyPage(() => import('@/features/student/pages/StudentAiNotesPage'), 'StudentAiNotesPage');
+const StudentDashboardPage = lazyPage(() => import('@/features/student/pages/StudentDashboardPage'), 'StudentDashboardPage');
+const StudentDoubtsPage = lazyPage(() => import('@/features/student/pages/StudentDoubtsPage'), 'StudentDoubtsPage');
+const StudentLibraryPage = lazyPage(() => import('@/features/student/pages/StudentLibraryPage'), 'StudentLibraryPage');
+const StudentGoalsPage = lazyPage(() => import('@/features/student/pages/StudentGoalsPage'), 'StudentGoalsPage');
+const AiDoubtChatPage = lazyPage(() => import('@/features/student/pages/AiDoubtChatPage'), 'AiDoubtChatPage');
+const KnowledgeBasePage = lazyPage(() => import('@/features/subject-teacher/pages/KnowledgeBasePage'), 'KnowledgeBasePage');
+const SchoolAiUsagePage = lazyPage(() => import('@/features/school-admin/pages/SchoolAiUsagePage'), 'SchoolAiUsagePage');
+const ClassAttendancePage = lazyPage(() => import('@/features/subject-teacher/pages/ClassAttendancePage'), 'ClassAttendancePage');
+const ClassWorkspacePage = lazyPage(() => import('@/features/subject-teacher/pages/ClassWorkspacePage'), 'ClassWorkspacePage');
+const MyClassesPage = lazyPage(() => import('@/features/subject-teacher/pages/MyClassesPage'), 'MyClassesPage');
+const StudentAiUsagePage = lazyPage(() => import('@/features/subject-teacher/pages/StudentAiUsagePage'), 'StudentAiUsagePage');
+const StudentProgressPage = lazyPage(() => import('@/features/student/pages/StudentProgressPage'), 'StudentProgressPage');
+const AiQuestionPaperPage = lazyPage(() => import('@/features/subject-teacher/pages/AiQuestionPaperPage'), 'AiQuestionPaperPage');
+const DoubtQueuePage = lazyPage(() => import('@/features/subject-teacher/pages/DoubtQueuePage'), 'DoubtQueuePage');
+const MarksBucketingPage = lazyPage(() => import('@/features/subject-teacher/pages/MarksBucketingPage'), 'MarksBucketingPage');
+const SubjectExamsPage = lazyPage(() => import('@/features/subject-teacher/pages/SubjectExamsPage'), 'SubjectExamsPage');
+const SyllabusTrackerPage = lazyPage(() => import('@/features/subject-teacher/pages/SyllabusTrackerPage'), 'SyllabusTrackerPage');
 const GuidePage = lazy(() => import('@/features/GuidePage'));
 
 function RootRedirect() {
@@ -90,8 +96,10 @@ export function AppRouter() {
   return (
     <BrowserRouter>
       <TenantUrlSync />
+      {/* Pages inside the shell have their own placeholder there, so the menu stays in place. */}
+      <Suspense fallback={null}>
       <Routes>
-        <Route path="/docs" element={<Suspense fallback={<p>Loading guide…</p>}><GuidePage /></Suspense>} />
+        <Route path="/docs" element={<GuidePage />} />
         <Route path="/login" element={<LoginPage />} />
         <Route path="/join" element={<PublicJoinPage />} />
         <Route path="/join/:code" element={<PublicJoinPage />} />
@@ -139,6 +147,7 @@ export function AppRouter() {
                 }
               >
                 <Route path="/school-admin/academics" element={<AcademicsPage />} />
+                <Route path="/school-admin/covers" element={<CoverTeachersPage />} />
               </Route>
 
               <Route
@@ -237,18 +246,22 @@ export function AppRouter() {
               {/* Tier 3A: Class Teacher (Fees Strictly Hidden) */}
               <Route element={<RoleGuard allowedRoles={['CLASS_TEACHER']} />}>
                 <Route path="/class-teacher" element={<ClassRosterPage />} />
-                <Route path="/class-teacher/my-class" element={<MyClassPage />} />
+                <Route path="/class-teacher/my-class" element={<Navigate to="/class-teacher" replace />} />
                 <Route path="/class-teacher/my-class/:studentId" element={<ClassStudentProfilePage />} />
                 <Route path="/class-teacher/timetable" element={<ClassTimetablePage />} />
                 <Route path="/class-teacher/attendance" element={<AttendancePage />} />
                 <Route path="/class-teacher/broadcasts" element={<BroadcastsPage />} />
                 <Route path="/class-teacher/behavior" element={<BehaviorPage />} />
+                <Route path="/class-teacher/ai-help" element={<AiHelpPage />} />
                 <Route path="/class-teacher/pta" element={<PtaSchedulerPage />} />
               </Route>
 
               {/* Tier 3B: Subject Teacher & Academic/Exam Coordinator shared teaching routes (Fees Strictly Hidden) */}
               <Route element={<RoleGuard allowedRoles={['SUBJECT_TEACHER']} />}>
-                <Route path="/subject-teacher" element={<SubjectExamsPage />} />
+                <Route path="/subject-teacher" element={<MyClassesPage />} />
+                <Route path="/subject-teacher/classes/:classId/:subjectId" element={<ClassWorkspacePage />} />
+                <Route path="/subject-teacher/attendance/:classId" element={<ClassAttendancePage />} />
+                <Route path="/subject-teacher/exams" element={<SubjectExamsPage />} />
                 <Route path="/subject-teacher/doubts" element={<DoubtQueuePage />} />
                 <Route
                   element={
@@ -295,6 +308,7 @@ export function AppRouter() {
               {/* Tier 3E: Van Driver Portal (Fees Strictly Hidden) */}
               <Route element={<RoleGuard allowedRoles={['VAN_DRIVER']} />}>
                 <Route path="/van-driver" element={<VanDriverPortalPage />} />
+                <Route path="/van-driver/notices" element={<DriverNoticesPage />} />
               </Route>
 
               {/* Tier 3C: Student Portal (Fees Strictly Hidden) */}
@@ -333,6 +347,7 @@ export function AppRouter() {
 
         <Route path="*" element={<RootRedirect />} />
       </Routes>
+      </Suspense>
     </BrowserRouter>
   );
 }

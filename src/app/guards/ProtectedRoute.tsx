@@ -9,7 +9,7 @@ export function ProtectedRoute() {
   if (isLoading) {
     return (
       <div className="flex min-h-dvh flex-col items-center justify-center gap-3 bg-canvas">
-        <Loader2 className="h-7 w-7 animate-spin text-teal-700" />
+        <Loader2 className="h-7 w-7 animate-spin text-brand-700" />
         <p className="text-sm font-medium text-slate-600">Verifying secure session...</p>
       </div>
     );

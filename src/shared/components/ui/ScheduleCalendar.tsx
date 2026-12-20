@@ -20,9 +20,9 @@ interface ScheduleCalendarProps {
 const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'] as const;
 
 const TONE_CLASSES: Record<NonNullable<CalendarEventItem['tone']>, string> = {
-  teal: 'bg-teal-50 text-teal-800 border-teal-200',
+  teal: 'bg-brand-50 text-brand-800 border-brand-200',
   amber: 'bg-amber-50 text-amber-800 border-amber-200',
-  indigo: 'bg-indigo-50 text-indigo-800 border-indigo-200',
+  indigo: 'bg-brand-50 text-brand-800 border-brand-200',
   rose: 'bg-rose-50 text-rose-800 border-rose-200',
 };
 
@@ -134,16 +134,16 @@ export function ScheduleCalendar({
               onClick={() => onSelectDate?.(cell.isoDate)}
               className={`flex min-h-[84px] flex-col items-stretch rounded-lg border p-1.5 text-left transition ${
                 isSelected
-                  ? 'border-teal-600 bg-teal-50/40 ring-1 ring-teal-500'
+                  ? 'border-brand-600 bg-brand-50/40 ring-1 ring-brand-500'
                   : isToday
-                    ? 'border-teal-300 bg-white'
+                    ? 'border-brand-300 bg-white'
                     : 'border-slate-200 bg-white hover:border-slate-300'
               }`}
             >
               <div className="mb-1 flex items-center justify-between">
                 <span
                   className={`inline-flex h-5 w-5 items-center justify-center rounded-full text-[11px] font-semibold ${
-                    isToday ? 'bg-teal-700 text-white' : 'text-slate-700'
+                    isToday ? 'bg-brand-700 text-white' : 'text-slate-700'
                   }`}
                 >
                   {cell.day}

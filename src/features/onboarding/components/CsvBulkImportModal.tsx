@@ -153,7 +153,7 @@ export function CsvBulkImportModal({
             type="button"
             onClick={() => resetState('students')}
             className={`cursor-pointer rounded-lg py-2 text-xs font-semibold transition ${
-              mode === 'students' ? 'bg-white text-teal-900 shadow-xs' : 'text-slate-600'
+              mode === 'students' ? 'bg-white text-brand-900 shadow-xs' : 'text-slate-600'
             }`}
           >
             Import Students &amp; Parents
@@ -162,7 +162,7 @@ export function CsvBulkImportModal({
             type="button"
             onClick={() => resetState('staff')}
             className={`cursor-pointer rounded-lg py-2 text-xs font-semibold transition ${
-              mode === 'staff' ? 'bg-white text-teal-900 shadow-xs' : 'text-slate-600'
+              mode === 'staff' ? 'bg-white text-brand-900 shadow-xs' : 'text-slate-600'
             }`}
           >
             Import Staff &amp; Teachers
@@ -171,7 +171,7 @@ export function CsvBulkImportModal({
 
         <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200/80 bg-slate-50/70 p-3.5 text-xs">
           <div className="flex items-center gap-2 text-slate-700">
-            <FileSpreadsheet className="h-4 w-4 text-teal-700" />
+            <FileSpreadsheet className="h-4 w-4 text-brand-700" />
             <span>
               Step 1: Download the sample{' '}
               <strong>{mode === 'staff' ? 'Staff' : 'Students'}</strong> CSV template.
@@ -192,9 +192,9 @@ export function CsvBulkImportModal({
           </Button>
         </div>
 
-        <label className="flex cursor-pointer flex-col items-center justify-center gap-2 rounded-xl border-2 border-dashed border-teal-300 bg-teal-50/30 p-6 text-center transition hover:bg-teal-50/60">
-          <Upload className="h-6 w-6 text-teal-700" />
-          <span className="text-sm font-semibold text-teal-950">
+        <label className="flex cursor-pointer flex-col items-center justify-center gap-2 rounded-xl border-2 border-dashed border-brand-300 bg-brand-50/30 p-6 text-center transition hover:bg-brand-50/60">
+          <Upload className="h-6 w-6 text-brand-700" />
+          <span className="text-sm font-semibold text-brand-950">
             {fileName ? `Selected: ${fileName}` : `Click to choose a ${mode} .csv file`}
           </span>
           <span className="text-xs text-slate-500">
@@ -259,10 +259,10 @@ export function CsvBulkImportModal({
         ) : null}
 
         {activeResult ? (
-          <div className="space-y-3 rounded-xl border border-emerald-200 bg-emerald-50/50 p-4 text-xs">
+          <div className="space-y-3 rounded-xl border border-brand-200 bg-brand-50/50 p-4 text-xs">
             <div className="flex items-center justify-between">
-              <span className="flex items-center gap-1.5 font-semibold text-emerald-900">
-                <CheckCircle2 className="h-4 w-4 text-emerald-600" />
+              <span className="flex items-center gap-1.5 font-semibold text-brand-900">
+                <CheckCircle2 className="h-4 w-4 text-brand-600" />
                 Imported {activeResult.createdCount} of {activeResult.total} rows
               </span>
               {activeResult.createdCount > 0 ? (

@@ -11,3 +11,20 @@ export function useStaffStudentProgress(studentId: string | null) {
     enabled: Boolean(studentId),
   });
 }
+
+export interface AttendanceSummary {
+  totalDays: number;
+  presentDays: number;
+  absentDays: number;
+  lateDays: number;
+  attendancePercentage: number;
+}
+
+/** The last 90 marked days of one student in a class this teacher teaches. */
+export function useStaffStudentAttendance(studentId: string | null) {
+  return useQuery({
+    queryKey: ['class-teacher', 'student-attendance', studentId ?? 'none'],
+    queryFn: () => apiRequest<AttendanceSummary>(API_ENDPOINTS.teachers.studentAttendance(studentId!)),
+    enabled: Boolean(studentId),
+  });
+}

@@ -1,38 +1,23 @@
-import { Target } from 'lucide-react';
 import { getSafeErrorMessage } from '@/api/errors';
 import { AlertBanner } from '@/shared/components/ui/AlertBanner';
-import { EmptyState, PageHeader, SkeletonBlock } from '@/shared/components/ui/DataDisplay';
+import { PageHeader, SkeletonBlock } from '@/shared/components/ui/DataDisplay';
 import { GoalCard } from '../components/GoalCard';
 import { useStudentGoals } from '../hooks/useGoals';
 
 export function StudentGoalsPage() {
   const goals = useStudentGoals();
   const subjects = goals.data?.subjects ?? [];
-
   return (
-    <div className="space-y-6">
-      <PageHeader
-        title="My Goals & Guidance"
-        subtitle="Set a target for each subject. Your plan updates when your teachers publish new marks."
-      />
-
+    <div className="mx-auto max-w-4xl space-y-5 text-[15px]">
+      <PageHeader title="My goals" subtitle={subjects.length > 0 ? 'The gold line is your goal.' : undefined} />
       {goals.error ? <AlertBanner variant="error" message={getSafeErrorMessage(goals.error)} /> : null}
-
-      {goals.isLoading ? (
-        <SkeletonBlock className="h-72" />
-      ) : goals.data && subjects.length === 0 ? (
-        <EmptyState
-          icon={<Target className="h-5 w-5" />}
-          title="No subjects yet"
-          description="Subjects appear here once your class has subject teachers assigned for this year."
-        />
-      ) : (
-        <div className="grid gap-6 lg:grid-cols-2">
-          {subjects.map((item) => (
-            <GoalCard key={item.subjectId} item={item} />
-          ))}
-        </div>
-      )}
+      {goals.isLoading ? <SkeletonBlock className="h-72" /> : null}
+      {goals.data && subjects.length === 0 ? <p className="rounded-[14px] bg-slate-100 px-4 py-5 text-slate-700">Your subjects show here once your class has its teachers.</p> : null}
+      <div className="grid items-start gap-3.5 lg:grid-cols-2 lg:gap-5">
+        {subjects.map((item) => (
+          <GoalCard key={item.subjectId} item={item} />
+        ))}
+      </div>
     </div>
   );
 }

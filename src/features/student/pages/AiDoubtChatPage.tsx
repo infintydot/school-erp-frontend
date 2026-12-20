@@ -1,227 +1,171 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
-import { ListChecks, Send, UserRoundCheck } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { ArrowUp, BookOpen } from 'lucide-react';
+import { useLocation } from 'react-router-dom';
 import { getSafeErrorMessage } from '@/api/errors';
 import { AlertBanner } from '@/shared/components/ui/AlertBanner';
-import { Badge } from '@/shared/components/ui/Badge';
 import { Button } from '@/shared/components/ui/Button';
-import { Card, CardContent, CardHeader } from '@/shared/components/ui/Card';
-import { EmptyState, PageHeader, SkeletonBlock } from '@/shared/components/ui/DataDisplay';
-import { KNOWLEDGE_DOC_TYPE_LABELS, type ChatMessageView, type DoubtBand } from '@/shared/types/aiDoubts';
-import { useStudentGoals } from '../hooks/useGoals';
+import { PageHeader, SkeletonBlock } from '@/shared/components/ui/DataDisplay';
+import { Input, SelectInput } from '@/shared/components/ui/FormControls';
+import type { ChatMessageView } from '@/shared/types/aiDoubts';
 import { useAiDoubtHistory, useAskAiDoubt, useEscalateAiDoubt } from '../hooks/useAiDoubts';
-import { MessageSquare } from 'lucide-react';
+import { useStudentGoals } from '../hooks/useGoals';
 
-const BAND_LABEL: Record<DoubtBand, string> = {
-  weak: 'Practice focus',
-  average: 'Exam-writing focus',
-  high: 'Stretch focus',
-};
-
-const MODE_TONE = {
-  teacher_notes: 'emerald',
-  syllabus_reference: 'indigo',
-  syllabus_fallback: 'amber',
-  blocked: 'slate',
-} as const;
-
-function AnswerCard({
+function Answer({
   message,
   onAskTeacher,
   onPractise,
-  escalating,
+  busy,
 }: {
   message: ChatMessageView;
-  onAskTeacher: (id: string) => void;
-  onPractise: (chapter: string | null) => void;
-  escalating: boolean;
+  onAskTeacher: () => void;
+  onPractise: () => void;
+  busy: boolean;
 }) {
-  const isBlocked = message.mode === 'blocked';
+  const sources = [...new Set(message.sources.map((s) => `${s.title}, ${s.chapter}`))];
   return (
-    <div className="max-w-[92%] space-y-3 rounded-2xl rounded-tl-sm border border-slate-200 bg-white p-4 shadow-sm">
-      <div className="flex flex-wrap gap-2">
-        {message.mode ? <Badge tone={MODE_TONE[message.mode]}>{message.modeLabel}</Badge> : null}
-        {message.band ? <Badge tone="slate">{BAND_LABEL[message.band]}</Badge> : null}
-      </div>
-      <p className="whitespace-pre-wrap text-sm leading-relaxed text-slate-800">{message.content}</p>
-
-      {message.sources.length > 0 ? (
-        <div className="rounded-lg bg-slate-50 p-3 text-xs text-slate-600">
-          <p className="font-semibold text-slate-700">Sources</p>
-          <ul className="mt-1 list-disc pl-4">
-            {message.sources.map((source) => (
-              <li key={`${source.documentId}-${source.title}`}>
-                {source.title} · {source.chapter} ({KNOWLEDGE_DOC_TYPE_LABELS[source.docType]})
-              </li>
-            ))}
-          </ul>
-        </div>
+    <article className="max-w-[94%] space-y-2.5">
+      <p className="rounded-[18px] rounded-bl bg-highlight-soft px-4 py-3.5 leading-relaxed break-words whitespace-pre-wrap">{message.content}</p>
+      {sources.length > 0 ? (
+        <p className="flex items-start gap-2 text-sm text-slate-600">
+          <BookOpen className="mt-0.5 size-[18px] shrink-0" /> From {sources.join('; ')}
+        </p>
+      ) : message.mode === 'syllabus_fallback' ? (
+        <p className="text-sm text-slate-600">Not from your teacher’s notes. Check it with your teacher.</p>
       ) : null}
-
-      {!isBlocked ? (
-        <div className="flex flex-wrap gap-2">
-          {message.band === 'weak' ? (
-            <Button size="sm" variant="outline" onClick={() => onPractise(message.chapter)}>
-              <ListChecks className="h-4 w-4" /> Practise 2-mark questions
-            </Button>
-          ) : null}
+      {message.mode !== 'blocked' ? (
+        <div className="flex flex-wrap items-center gap-2">
+          <Button size="lg" variant="outline" disabled={busy} onClick={onPractise}>
+            Give me practice questions
+          </Button>
           {message.escalatedTicketId ? (
-            <Badge tone="emerald">Sent to your subject teacher</Badge>
+            <span className="text-sm font-semibold text-brand-700">Sent to your teacher</span>
           ) : (
-            <Button size="sm" variant="outline" onClick={() => onAskTeacher(message.id)} disabled={escalating}>
-              <UserRoundCheck className="h-4 w-4" /> Ask my subject teacher
+            <Button size="lg" variant="outline" disabled={busy} onClick={onAskTeacher}>
+              Send to my teacher
             </Button>
           )}
         </div>
       ) : null}
-    </div>
+    </article>
   );
 }
 
 export function AiDoubtChatPage() {
   const goals = useStudentGoals();
-  const subjects = useMemo(
-    () => (goals.data?.subjects ?? []).map((s) => ({ id: s.subjectId, name: s.subjectName })),
-    [goals.data],
-  );
-  const [selected, setSelected] = useState<string | null>(null);
-  const subjectId = selected ?? subjects[0]?.id ?? null;
-
+  const subjects = (goals.data?.subjects ?? []).map((s) => ({ id: s.subjectId, name: s.subjectName }));
+  // A question from another page is ready to send, after the student checks the subject.
+  const sent = useLocation().state as { question?: string; subjectId?: string } | null;
+  const [picked, setPicked] = useState<string | null>(sent?.subjectId ?? null);
+  const subjectId = subjects.find((s) => s.id === picked)?.id ?? subjects[0]?.id ?? null;
   const history = useAiDoubtHistory(subjectId);
   const ask = useAskAiDoubt(subjectId);
   const escalate = useEscalateAiDoubt(subjectId);
-
-  const [question, setQuestion] = useState('');
+  const [question, setQuestion] = useState(sent?.question ?? '');
   const [chapter, setChapter] = useState('');
   const [error, setError] = useState<string | null>(null);
   const endRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
-    endRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
+    const calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    endRef.current?.scrollIntoView({ behavior: calm ? 'auto' : 'smooth', block: 'end' });
   }, [history.data?.length, ask.isPending]);
 
-  const send = (text: string, chapterName: string | null) => {
+  const send = (text: string, chapterName: string) => {
     const trimmed = text.trim();
-    if (!subjectId || !trimmed) return;
+    if (!subjectId || !trimmed || ask.isPending) return;
     setError(null);
     ask.mutate(
-      { question: trimmed, chapter: chapterName || null },
-      {
-        onSuccess: () => setQuestion(''),
-        onError: (err) => setError(getSafeErrorMessage(err)),
-      },
+      { question: trimmed, chapter: chapterName.trim() || null },
+      { onSuccess: () => setQuestion(''), onError: (err) => setError(getSafeErrorMessage(err)) },
     );
   };
 
-  const askTeacher = (messageId: string) => {
-    setError(null);
-    escalate.mutate(messageId, {
-      onError: (err) => setError(getSafeErrorMessage(err)),
-    });
-  };
-
-  const practise = (chapterName: string | null) => {
-    const topic = chapterName ? `from ${chapterName}` : 'from this topic';
-    send(`Give me 2 easy 2-mark practice questions ${topic}, with short model answers.`, chapterName);
-  };
-
   return (
-    <div className="space-y-6">
-      <PageHeader
-        title="Ask Doubts (AI helper)"
-        subtitle="Answers use your teacher's notes first. Your answers match your recent marks."
-        actions={
-          subjects.length > 0 ? (
-            <select
-              className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm"
-              value={subjectId ?? ''}
-              onChange={(e) => setSelected(e.target.value)}
-              aria-label="Subject"
-            >
+    <div className="mx-auto max-w-2xl space-y-4 text-[15px]">
+      <PageHeader title="AI helper" subtitle="Answers come from your teacher’s notes first." />
+      {goals.error ? <AlertBanner variant="error" message={getSafeErrorMessage(goals.error)} /> : null}
+      {goals.isLoading ? <SkeletonBlock className="h-96" /> : null}
+      {goals.data && subjects.length === 0 ? <p className="rounded-[14px] bg-slate-100 px-4 py-5 text-slate-700">Your subjects show here once your class has its teachers.</p> : null}
+
+      {subjectId ? (
+        <>
+          <div className="grid grid-cols-2 gap-3">
+            <SelectInput aria-label="Subject" className="h-11" value={subjectId} onChange={(event) => setPicked(event.target.value)}>
               {subjects.map((s) => (
                 <option key={s.id} value={s.id}>
                   {s.name}
                 </option>
               ))}
-            </select>
-          ) : null
-        }
-      />
+            </SelectInput>
+            <Input aria-label="Chapter, if you know it" placeholder="Chapter, if you know it" className="h-11" value={chapter} onChange={(event) => setChapter(event.target.value)} />
+          </div>
 
-      {error ? <AlertBanner variant="error" message={error} /> : null}
-
-      {goals.isLoading ? (
-        <SkeletonBlock className="h-96" />
-      ) : subjects.length === 0 ? (
-        <EmptyState
-          icon={<MessageSquare className="h-5 w-5" />}
-          title="No subjects yet"
-          description="Subjects appear here once your class has subject teachers assigned."
-        />
-      ) : (
-        <Card>
-          <CardHeader title="Chat" description="Type your doubt. Ask about the subject you picked." />
-          <CardContent className="space-y-4">
-            <div className="max-h-[60vh] space-y-4 overflow-y-auto rounded-xl bg-slate-50 p-4">
-              {history.isLoading ? (
-                <SkeletonBlock className="h-40" />
-              ) : history.data && history.data.length > 0 ? (
-                history.data.map((message) =>
-                  message.role === 'user' ? (
-                    <div key={message.id} className="flex justify-end">
-                      <div className="max-w-[85%] rounded-2xl rounded-tr-sm bg-teal-700 px-4 py-2.5 text-sm text-white">
-                        {message.content}
-                      </div>
-                    </div>
-                  ) : (
-                    <AnswerCard
-                      key={message.id}
-                      message={message}
-                      onAskTeacher={askTeacher}
-                      onPractise={practise}
-                      escalating={escalate.isPending}
-                    />
-                  ),
-                )
+          <div className="flex min-h-48 flex-col gap-4">
+            {history.error ? <AlertBanner variant="error" message={getSafeErrorMessage(history.error)} /> : null}
+            {history.isLoading ? <SkeletonBlock className="h-40" /> : null}
+            {history.data?.length === 0 && !ask.isPending ? <p className="text-slate-600">Ask anything about this subject.</p> : null}
+            {(history.data ?? []).map((message) =>
+              message.role === 'user' ? (
+                <p key={message.id} className="max-w-[82%] self-end rounded-[18px] rounded-br bg-brand-700 px-4 py-3 break-words whitespace-pre-wrap text-white">
+                  {message.content}
+                </p>
               ) : (
-                <p className="text-sm text-slate-500">Ask your first doubt below.</p>
-              )}
-              {ask.isPending ? <SkeletonBlock className="h-16" /> : null}
-              <div ref={endRef} />
-            </div>
+                <Answer
+                  key={message.id}
+                  message={message}
+                  busy={escalate.isPending || ask.isPending}
+                  onAskTeacher={() => {
+                    setError(null);
+                    escalate.mutate(message.id, { onError: (err) => setError(getSafeErrorMessage(err)) });
+                  }}
+                  onPractise={() => send(`Give me 2 easy 2-mark practice questions from ${message.chapter ?? 'this topic'}, with short model answers.`, message.chapter ?? '')}
+                />
+              ),
+            )}
+            {ask.isPending ? (
+              <>
+                <p className="max-w-[82%] self-end rounded-[18px] rounded-br bg-brand-700 px-4 py-3 break-words text-white">{ask.variables.question}</p>
+                <p role="status" className="text-slate-600">
+                  Thinking…
+                </p>
+              </>
+            ) : null}
+          </div>
+          {error ? <AlertBanner variant="error" message={error} /> : null}
 
-            <form
-              className="space-y-2"
-              onSubmit={(event) => {
+          <form
+            className="sticky bottom-[84px] flex items-end gap-2.5 rounded-[18px] border border-hairline bg-white p-2.5 shadow-panel md:bottom-4"
+            onSubmit={(event) => {
+              event.preventDefault();
+              send(question, chapter);
+            }}
+          >
+            <textarea
+              aria-label="Your question"
+              placeholder="Type your question"
+              rows={Math.min(5, Math.max(1, Math.ceil(question.length / 42)))}
+              maxLength={1000}
+              value={question}
+              onChange={(event) => setQuestion(event.target.value)}
+              onKeyDown={(event) => {
+                if (event.key !== 'Enter' || event.shiftKey) return;
                 event.preventDefault();
                 send(question, chapter);
               }}
+              className="min-h-12 flex-1 resize-none rounded-xl border border-slate-400 px-3.5 py-3 text-base"
+            />
+            <button
+              type="submit"
+              aria-label="Send"
+              disabled={ask.isPending || question.trim() === ''}
+              className="grid size-12 shrink-0 cursor-pointer place-items-center rounded-xl bg-brand-700 text-white disabled:opacity-50"
             >
-              <div className="flex flex-col gap-2 sm:flex-row">
-                <input
-                  value={chapter}
-                  onChange={(e) => setChapter(e.target.value)}
-                  placeholder="Chapter (optional)"
-                  className="rounded-lg border border-slate-200 px-3 py-2 text-sm sm:w-56"
-                  aria-label="Chapter"
-                />
-                <textarea
-                  value={question}
-                  onChange={(e) => setQuestion(e.target.value)}
-                  placeholder="Type your doubt, for example: Explain Newton's third law"
-                  className="min-h-16 flex-1 rounded-lg border border-slate-200 px-3 py-2 text-sm"
-                  aria-label="Your doubt"
-                  maxLength={1000}
-                />
-              </div>
-              <div className="flex justify-end">
-                <Button type="submit" size="sm" disabled={ask.isPending || question.trim().length === 0}>
-                  <Send className="h-4 w-4" /> {ask.isPending ? 'Thinking…' : 'Send'}
-                </Button>
-              </div>
-            </form>
-          </CardContent>
-        </Card>
-      )}
+              <ArrowUp className="size-[22px]" />
+            </button>
+          </form>
+          <div ref={endRef} className="scroll-mb-40" />
+        </>
+      ) : null}
     </div>
   );
 }

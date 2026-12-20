@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery } from '@tanstack/react-query';
 import type { AiUsageRange } from '@/shared/types/aiUsage';
 import { studentAiUsageService } from '../services/studentAiUsageService';
 
@@ -18,14 +18,5 @@ export function useStudentAiUsage(subjectId: string, studentId: string, range: A
   return useQuery({
     queryKey: [...subjectKey(subjectId), range, 'student', studentId],
     queryFn: () => studentAiUsageService.getStudent(subjectId, studentId, range),
-  });
-}
-
-export function useSetStudentAi(subjectId: string) {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: ({ studentId, enabled }: { studentId: string; enabled: boolean }) =>
-      studentAiUsageService.setStudentAi(subjectId, studentId, { enabled }),
-    onSettled: () => queryClient.invalidateQueries({ queryKey: subjectKey(subjectId) }),
   });
 }

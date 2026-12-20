@@ -73,6 +73,9 @@ export const studentService = {
         time,
         subject: String(rec.subject ?? rec.subjectName ?? 'Subject'),
         teacher: String(rec.teacher ?? rec.teacherName ?? 'Teacher'),
+        dayOfWeek: dayNum,
+        startTime: String(rec.startTime ?? '').slice(0, 5),
+        endTime: String(rec.endTime ?? '').slice(0, 5),
       };
     });
 
@@ -240,10 +243,10 @@ export const studentService = {
         id: String(row.id ?? ''),
         subjectName: String(row.subjectName ?? 'Subject'),
         chapterTitle: String(row.chapterTopic ?? row.chapterTitle ?? 'Revision Notes'),
-        recentScore: Number(row.recentScore ?? (tier === 'weak_recovery' ? 35 : tier === 'hots_advanced' ? 92 : 70)),
+        recentScore: typeof row.recentScore === 'number' ? row.recentScore : null,
         tier,
         keywords,
-        shortSummary: shortSummary || 'Focused revision points tailored to your recent assessment.',
+        shortSummary,
         flowchartSteps,
         hotsQuestions,
       };

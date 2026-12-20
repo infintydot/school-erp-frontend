@@ -1,7 +1,8 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { schoolAdminService } from '../services/schoolAdminService';
 import type {
   AdmitStudentInput,
+  EditStudentInput,
   AssignFeeLedgerInput,
   CreateAcademicYearInput,
   CreateAnnouncementInput,
@@ -30,9 +31,14 @@ export const schoolAdminKeys = {
   years: ['school-admin', 'years'] as const,
   classes: ['school-admin', 'classes'] as const,
   subjects: ['school-admin', 'subjects'] as const,
-  timetable: (classId: string) => ['school-admin', 'timetable', classId] as const,
+  timetables: ['school-admin', 'timetable'] as const,
+  timetableSetup: ['school-admin', 'timetable-setup'] as const,
+  covers: ['school-admin', 'covers'] as const,
+  timetableDraft: ['school-admin', 'timetable', 'draft'] as const,
+  timetable: (classId: string) => ['school-admin', 'timetable', 'class', classId] as const,
   schoolExams: ['school-admin', 'exams'] as const,
   staff: ['school-admin', 'staff'] as const,
+  staffRoles: (staffId: string) => ['school-admin', 'staff', staffId, 'roles'] as const,
   staffDocuments: (staffId: string) => ['school-admin', 'staff', staffId, 'documents'] as const,
   students: ['school-admin', 'students'] as const,
   announcements: ['school-admin', 'announcements'] as const,
@@ -71,13 +77,6 @@ export function useClasses() {
 export function useSubjects() {
   return useQuery({ queryKey: schoolAdminKeys.subjects, queryFn: () => schoolAdminService.listSubjects() });
 }
-export function useClassTimetable(classId: string | null) {
-  return useQuery({
-    queryKey: schoolAdminKeys.timetable(classId ?? 'none'),
-    queryFn: () => schoolAdminService.getClassTimetable(classId!),
-    enabled: Boolean(classId),
-  });
-}
 export function useSchoolExams(filters?: { classId?: string; examType?: string }) {
   return useQuery({
     queryKey: [...schoolAdminKeys.schoolExams, filters?.classId ?? 'all', filters?.examType ?? 'all'],
@@ -100,6 +99,15 @@ export function useStaffDocuments(staffId: string | null) {
 }
 export function useStudentsList() {
   return useQuery({ queryKey: schoolAdminKeys.students, queryFn: () => schoolAdminService.listStudents() });
+}
+/** One page of students. The search runs on the server, over the whole school. */
+export function useStudentsPage(query: { page: number; limit: number; search: string; classId: string }, enabled = true) {
+  return useQuery({
+    queryKey: [...schoolAdminKeys.students, 'page', query],
+    queryFn: () => schoolAdminService.listStudentsPage(query),
+    placeholderData: keepPreviousData,
+    enabled,
+  });
 }
 export function useAnnouncements() {
   return useQuery({ queryKey: schoolAdminKeys.announcements, queryFn: () => schoolAdminService.listAnnouncements() });
@@ -128,8 +136,8 @@ export function useFeeDefaulters(enabled = true) {
 export function useFeeReminders() {
   return useQuery({ queryKey: schoolAdminKeys.feeReminders, queryFn: () => schoolAdminService.listFeeReminders() });
 }
-export function useHrLeaves() {
-  return useQuery({ queryKey: schoolAdminKeys.leaves, queryFn: () => schoolAdminService.listLeaves() });
+export function useHrLeaves(enabled = true) {
+  return useQuery({ queryKey: schoolAdminKeys.leaves, queryFn: () => schoolAdminService.listLeaves(), enabled });
 }
 export function useHrLeaveBalances() {
   return useQuery({ queryKey: schoolAdminKeys.leaveBalances, queryFn: () => schoolAdminService.listLeaveBalances() });
@@ -252,39 +260,6 @@ export function useDeleteSubject() {
   });
 }
 
-export function useReplaceClassTimetable() {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: ({
-      classId,
-      slots,
-    }: {
-      classId: string;
-      slots: Array<{
-        subjectId: string;
-        staffId: string;
-        dayOfWeek: number;
-        periodNumber: number;
-        startTime: string;
-        endTime: string;
-        roomNumber?: string | null;
-      }>;
-    }) => schoolAdminService.replaceClassTimetable(classId, slots),
-    onSuccess: (_data, vars) =>
-      void qc.invalidateQueries({ queryKey: schoolAdminKeys.timetable(vars.classId) }),
-  });
-}
-
-export function useDeleteTimetableSlot() {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: ({ classId, slotId }: { classId: string; slotId: string }) =>
-      schoolAdminService.deleteTimetableSlot(classId, slotId),
-    onSuccess: (_data, vars) =>
-      void qc.invalidateQueries({ queryKey: schoolAdminKeys.timetable(vars.classId) }),
-  });
-}
-
 export function useCreateSchoolExam() {
   const qc = useQueryClient();
   return useMutation({
@@ -293,6 +268,18 @@ export function useCreateSchoolExam() {
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: schoolAdminKeys.schoolExams });
       // The marks page keeps its own list of the same exams.
+      void qc.invalidateQueries({ queryKey: ['subject-teacher', 'exams'] });
+    },
+  });
+}
+
+export function useUpdateSchoolExam() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (p: { examId: string; changes: Parameters<typeof schoolAdminService.updateSchoolExam>[1] }) =>
+      schoolAdminService.updateSchoolExam(p.examId, p.changes),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: schoolAdminKeys.schoolExams });
       void qc.invalidateQueries({ queryKey: ['subject-teacher', 'exams'] });
     },
   });
@@ -430,8 +417,19 @@ export function useDeleteStaff() {
 export function useAdmitStudent() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (p: AdmitStudentInput & { documentsChecklist?: string[] }) =>
-      schoolAdminService.admitStudent(p),
+    mutationFn: (p: AdmitStudentInput) => schoolAdminService.admitStudent(p),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: schoolAdminKeys.students });
+      void qc.invalidateQueries({ queryKey: schoolAdminKeys.dashboard });
+    },
+  });
+}
+
+export function useUpdateStudent() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (p: { studentId: string; changes: Partial<EditStudentInput> }) =>
+      schoolAdminService.updateStudent(p.studentId, p.changes),
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: schoolAdminKeys.students });
       void qc.invalidateQueries({ queryKey: schoolAdminKeys.dashboard });
@@ -839,6 +837,10 @@ export function useAddTeacherMapping() {
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: schoolAdminKeys.mappings });
       void qc.invalidateQueries({ queryKey: schoolAdminKeys.classes });
+      // Teacher roles follow the mapping.
+      void qc.invalidateQueries({ queryKey: schoolAdminKeys.staff });
+      // A new subject teacher takes over the lessons in the timetable.
+      void qc.invalidateQueries({ queryKey: schoolAdminKeys.timetables });
     },
   });
 }
@@ -847,7 +849,10 @@ export function useRemoveClassTeacher() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (classId: string) => schoolAdminService.removeClassTeacher(classId),
-    onSuccess: () => void qc.invalidateQueries({ queryKey: schoolAdminKeys.classes }),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: schoolAdminKeys.classes });
+      void qc.invalidateQueries({ queryKey: schoolAdminKeys.staff });
+    },
   });
 }
 
@@ -855,6 +860,9 @@ export function useDeleteTeacherMapping() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (assignmentId: string) => schoolAdminService.deleteTeacherMapping(assignmentId),
-    onSuccess: () => void qc.invalidateQueries({ queryKey: schoolAdminKeys.mappings }),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: schoolAdminKeys.mappings });
+      void qc.invalidateQueries({ queryKey: schoolAdminKeys.staff });
+    },
   });
 }

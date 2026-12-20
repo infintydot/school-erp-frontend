@@ -40,18 +40,6 @@ export interface SubjectItem {
   department?: string | null;
 }
 
-export interface TimetableSlotItem {
-  id: string;
-  classId: string;
-  subjectId: string;
-  staffId: string;
-  dayOfWeek: number;
-  periodNumber: number;
-  startTime: string;
-  endTime: string;
-  roomNumber?: string | null;
-}
-
 export interface SchoolExamItem {
   id: string;
   academicYearId: string;
@@ -155,11 +143,12 @@ export interface StudentDirectoryItem {
   className?: string | null;
   parentName?: string | null;
   parentPhone?: string | null;
-  dateOfBirth?: string;
-  gender?: string;
+  parentEmail?: string | null;
+  dateOfBirth?: string | null;
+  gender?: string | null;
   aadhaarMasked?: string;
-  address?: string;
-  documentsChecklist?: string[];
+  address?: string | null;
+  status?: 'active' | 'graduated' | 'transferred' | 'inactive';
   generatedCredentials?: {
     studentEmail?: string;
     studentPassword?: string;
@@ -313,6 +302,8 @@ export interface PayrollRecord {
   grossMinorUnits: number;
   lopDeductionMinor: number;
   pfDeductionMinor: number;
+  /** ESI, tax and any other deductions, stored by the server as one total. */
+  otherDeductionsMinor: number;
   netPayMinorUnits: number;
   status?: 'draft' | 'finalized' | 'paid';
   payslipNumber?: string;
@@ -439,6 +430,8 @@ export interface TeacherAssignmentItem {
   classId: string;
   subjectId: string;
   staffId: string;
+  /** Null means no limit. */
+  weeklyPeriods: number | null;
 }
 
 export interface AssignTeacherMappingPayload {

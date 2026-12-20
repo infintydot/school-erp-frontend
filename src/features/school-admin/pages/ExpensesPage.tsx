@@ -1,510 +1,235 @@
-import { useMemo, useState } from 'react';
-import { useForm } from 'react-hook-form';
+import { useState } from 'react';
+import { useForm, useWatch } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
-import { Calendar, FolderPlus, Plus, ReceiptText, Tag, Trash2 } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Plus } from 'lucide-react';
 import { getSafeErrorMessage } from '@/api/errors';
 import { useAuth } from '@/app/providers/AuthContext';
 import { useToast } from '@/app/providers/ToastContext';
 import { AlertBanner } from '@/shared/components/ui/AlertBanner';
-import { Badge } from '@/shared/components/ui/Badge';
 import { Button } from '@/shared/components/ui/Button';
-import { Card, CardContent, CardHeader } from '@/shared/components/ui/Card';
-import { ConfirmDeleteModal } from '@/shared/components/ui/ConfirmDeleteModal';
-import { EmptyState, PageHeader, SkeletonBlock } from '@/shared/components/ui/DataDisplay';
-import { FieldWrapper, Input, SelectInput } from '@/shared/components/ui/FormControls';
+import { PageHeader, SkeletonBlock } from '@/shared/components/ui/DataDisplay';
+import { FieldWrapper, Input } from '@/shared/components/ui/FormControls';
+import { DataTable, EmptyLine, Figure, ListFoot, Meter, NameCell, Panel, RemoveButton, RemoveDialog, Row, Split } from '@/shared/components/ui/Kit';
+import { Modal } from '@/shared/components/ui/Modal';
+import { cn } from '@/shared/lib/cn';
 import { formatCurrencyMinor, formatDateShort } from '@/shared/lib/formatters';
+import { addMonths, monthLabel, plainLabel, plural, todayIso } from '@/shared/lib/labels';
+import { applyApiErrorsToForm } from '@/shared/lib/validation';
 import { canDeleteImportant } from '@/shared/types/auth';
-import { FinanceSubNav } from '../components/FinanceSubNav';
-import {
-  useAddExpenseCategory,
-  useCreateExpense,
-  useDeleteExpense,
-  useExpenseCategories,
-  useExpensesData,
-} from '../hooks/useSchoolAdmin';
+import { CategoryField } from '../components/CategoryField';
+import { useAddExpenseCategory, useCreateExpense, useDeleteExpense, useExpenseCategories, useExpensesData } from '../hooks/useSchoolAdmin';
 import { createExpenseSchema, type CreateExpenseInput } from '../schemas/schoolAdminSchemas';
 import type { ExpenseItem } from '../types/schoolAdminTypes';
 
-const FALLBACK_EXPENSE_CATEGORIES = [
-  'electricity',
-  'water',
-  'maintenance',
-  'fuel',
-  'stationery',
-  'events',
-  'internet',
-  'salary_misc',
-  'other',
-];
-
-function formatMonthHeading(ym: string): string {
-  if (!/^\d{4}-\d{2}$/.test(ym)) return ym;
-  const [y, m] = ym.split('-');
-  const d = new Date(Number(y), Number(m) - 1, 1);
-  return d.toLocaleDateString('en-IN', { month: 'long', year: 'numeric' });
-}
-
-function formatCategoryLabel(cat: string): string {
-  return cat
-    .replace(/[_-]+/g, ' ')
-    .replace(/\b\w/g, (c) => c.toUpperCase());
-}
+const COMMON_CATEGORIES = ['electricity', 'water', 'maintenance', 'fuel', 'stationery', 'events', 'internet', 'salary_misc', 'other'];
+const sum = (items: ExpenseItem[]) => items.reduce((total, item) => total + item.amountMinorUnits, 0);
 
 export function ExpensesPage() {
   const { user } = useAuth();
-  const { toast } = useToast();
   const canDelete = canDeleteImportant(user, 'expenses', 'accounts');
+  const [month, setMonth] = useState(() => todayIso().slice(0, 7));
+  const [category, setCategory] = useState<string | null>(null);
+  const [search, setSearch] = useState('');
+  const [adding, setAdding] = useState(false);
+  const [deleting, setDeleting] = useState<ExpenseItem | null>(null);
+  // An empty month shows every month.
+  const expenses = useExpensesData({ month: month || undefined });
+  const before = useExpensesData({ month: addMonths(month || todayIso(), -1) });
+  const remove = useDeleteExpense();
 
-  const [monthFilter, setMonthFilter] = useState('');
-  const [categoryFilter, setCategoryFilter] = useState('');
-  const [addingCustomCat, setAddingCustomCat] = useState(false);
-  const [newCategoryName, setNewCategoryName] = useState('');
-  const [formErr, setFormErr] = useState<string | null>(null);
-  const [savedNotice, setSavedNotice] = useState<string | null>(null);
-  const [deleteTarget, setDeleteTarget] = useState<ExpenseItem | null>(null);
-  const [deleteErr, setDeleteErr] = useState<string | null>(null);
-
-  const expensesQuery = useExpensesData({
-    month: monthFilter || undefined,
-    category: categoryFilter || undefined,
-  });
-  const categoriesQuery = useExpenseCategories();
-  const createExpense = useCreateExpense();
-  const addCategory = useAddExpenseCategory();
-  const deleteExpense = useDeleteExpense();
-
-  const categoryOptions = useMemo(() => {
-    const merged = new Set<string>([
-      ...FALLBACK_EXPENSE_CATEGORIES,
-      ...(categoriesQuery.data ?? []),
-      ...(expensesQuery.data?.categories ?? []),
-    ]);
-    return Array.from(merged).sort((a, b) => a.localeCompare(b));
-  }, [categoriesQuery.data, expensesQuery.data?.categories]);
-
-  const form = useForm<CreateExpenseInput>({
-    resolver: zodResolver(createExpenseSchema),
-    defaultValues: {
-      title: '',
-      category: 'electricity',
-      amountRupees: 2500,
-      incurredOn: new Date().toISOString().slice(0, 10),
-      vendorName: '',
-      invoiceRef: '',
-    },
-  });
-
-  const handleAddCategory = async () => {
-    const clean = newCategoryName.trim();
-    if (clean.length < 2) {
-      setFormErr('Enter a category name with at least 2 characters.');
-      return;
-    }
-    setFormErr(null);
-    try {
-      await addCategory.mutateAsync(clean);
-      form.setValue('category', clean, { shouldValidate: true });
-      setNewCategoryName('');
-      setAddingCustomCat(false);
-      setSavedNotice(`Category "${formatCategoryLabel(clean)}" saved successfully and added to the dropdown.`);
-      toast({
-        title: 'Saved successfully',
-        description: `New expense category "${formatCategoryLabel(clean)}" is now saved in the dropdown.`,
-        variant: 'success',
-      });
-    } catch (err) {
-      setFormErr(getSafeErrorMessage(err));
-    }
+  const items = expenses.data?.items ?? [];
+  const total = sum(items);
+  const groups = [...new Set(items.map((i) => i.category || 'other'))]
+    .map((name) => ({ name, total: sum(items.filter((i) => (i.category || 'other') === name)) }))
+    .sort((a, b) => b.total - a.total);
+  const text = search.trim().toLowerCase();
+  const shown = items
+    .filter((i) => !category || (i.category || 'other') === category)
+    .filter((i) => !text || [i.title, i.vendorName, i.invoiceRef].some((v) => v?.toLowerCase().includes(text)))
+    .sort((a, b) => b.incurredOn.localeCompare(a.incurredOn));
+  const change = month && before.data ? total - before.data.totalMinorUnits : null;
+  const lastMonth = monthLabel(addMonths(month || todayIso(), -1)).split(' ')[0];
+  const move = (next: string) => {
+    setMonth(next);
+    setCategory(null);
   };
-
-  const onSubmit = async (vals: CreateExpenseInput) => {
-    setFormErr(null);
-    setSavedNotice(null);
-    try {
-      await createExpense.mutateAsync(vals);
-      const msg = `Expense "${vals.title}" (${formatCurrencyMinor(Math.round(vals.amountRupees * 100))}) saved successfully.`;
-      setSavedNotice(msg);
-      toast({
-        title: 'Saved successfully',
-        description: msg,
-        variant: 'success',
-      });
-      form.reset({
-        title: '',
-        category: vals.category,
-        amountRupees: 0,
-        incurredOn: vals.incurredOn,
-        vendorName: '',
-        invoiceRef: '',
-      });
-    } catch (err) {
-      setFormErr(getSafeErrorMessage(err));
-    }
-  };
-
-  const handleConfirmDelete = async () => {
-    if (!deleteTarget) return;
-    setDeleteErr(null);
-    try {
-      await deleteExpense.mutateAsync(deleteTarget.id);
-      toast({
-        title: 'Deleted successfully',
-        description: `Removed expense "${deleteTarget.title}".`,
-        variant: 'success',
-      });
-      setDeleteTarget(null);
-    } catch (err) {
-      setDeleteErr(getSafeErrorMessage(err));
-    }
-  };
-
-  const items = useMemo(() => expensesQuery.data?.items ?? [], [expensesQuery.data?.items]);
-
-  // Build monthly -> category -> items tree for clear monthly-wise category breakdown
-  const monthlyGroups = useMemo(() => {
-    const monthMap = new Map<
-      string,
-      {
-        month: string;
-        totalMinor: number;
-        categories: Map<string, { category: string; totalMinor: number; items: ExpenseItem[] }>;
-      }
-    >();
-
-    for (const item of items) {
-      const month = (item.incurredOn || '').slice(0, 7) || 'Unknown';
-      const cat = item.category || 'other';
-      let mEntry = monthMap.get(month);
-      if (!mEntry) {
-        mEntry = { month, totalMinor: 0, categories: new Map() };
-        monthMap.set(month, mEntry);
-      }
-      mEntry.totalMinor += item.amountMinorUnits;
-
-      let cEntry = mEntry.categories.get(cat);
-      if (!cEntry) {
-        cEntry = { category: cat, totalMinor: 0, items: [] };
-        mEntry.categories.set(cat, cEntry);
-      }
-      cEntry.totalMinor += item.amountMinorUnits;
-      cEntry.items.push(item);
-    }
-
-    return Array.from(monthMap.values())
-      .sort((a, b) => b.month.localeCompare(a.month))
-      .map((m) => ({
-        month: m.month,
-        totalMinor: m.totalMinor,
-        categories: Array.from(m.categories.values()).sort((a, b) => b.totalMinor - a.totalMinor),
-      }));
-  }, [items]);
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
       <PageHeader
-        eyebrow="Finance & Operations"
-        title="School Expenses"
-        subtitle="Log operational expenditures with custom categories and inspect monthly category-wise summaries."
+        title="Expenses"
         actions={
-          <div className="flex flex-wrap items-center gap-2">
-            <Input
-              type="month"
-              value={monthFilter}
-              onChange={(e) => setMonthFilter(e.target.value)}
-              className="w-40"
-              aria-label="Filter by month"
-            />
-            <SelectInput
-              value={categoryFilter}
-              onChange={(e) => setCategoryFilter(e.target.value)}
-              className="w-44"
-              aria-label="Filter by category"
-            >
-              <option value="">All Categories</option>
-              {categoryOptions.map((cat) => (
-                <option key={cat} value={cat}>
-                  {formatCategoryLabel(cat)}
-                </option>
-              ))}
-            </SelectInput>
-            {monthFilter || categoryFilter ? (
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => {
-                  setMonthFilter('');
-                  setCategoryFilter('');
-                }}
-              >
-                Clear Filters
+          <>
+            {month ? (
+              <Button size="lg" variant="outline" className="px-3" aria-label="Month before" onClick={() => move(addMonths(month, -1))}>
+                <ChevronLeft className="size-5" />
               </Button>
             ) : null}
-          </div>
+            <Input type="month" aria-label="Month. Leave empty for all months." className="h-11 w-44" value={month} onChange={(e) => move(e.target.value)} />
+            {month ? (
+              <Button size="lg" variant="outline" className="px-3" aria-label="Next month" onClick={() => move(addMonths(month, 1))}>
+                <ChevronRight className="size-5" />
+              </Button>
+            ) : null}
+            <Button size="lg" onClick={() => setAdding(true)}>
+              <Plus className="size-[18px]" /> Add expense
+            </Button>
+          </>
         }
       />
-
-      <FinanceSubNav />
-
-      {savedNotice ? (
-        <AlertBanner
-          variant="success"
-          title="Saved successfully"
-          message={savedNotice}
-        />
-      ) : null}
-
-      {expensesQuery.error ? (
-        <AlertBanner variant="error" message={getSafeErrorMessage(expensesQuery.error)} />
-      ) : null}
-
-      <div className="grid gap-6 lg:grid-cols-12">
-        {/* Left: Record Expense Form */}
-        <Card className="lg:col-span-4">
-          <CardHeader
-            title="Add New Expense"
-            description="Select an existing category or add a new one — new categories are automatically saved for future use."
-            action={<ReceiptText className="h-4 w-4 text-teal-700" />}
-          />
-          <CardContent>
-            <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-3" noValidate>
-              {formErr ? <AlertBanner variant="error" message={formErr} /> : null}
-
-              <FieldWrapper
-                label="Expense Description"
-                required
-                error={form.formState.errors.title?.message}
-              >
-                <Input
-                  placeholder="e.g. Monthly Electricity Bill / Generator Diesel"
-                  {...form.register('title')}
-                />
-              </FieldWrapper>
-
-              <FieldWrapper
-                label="Category"
-                required
-                error={form.formState.errors.category?.message}
-              >
-                <div className="space-y-2">
-                  <div className="flex gap-2">
-                    <SelectInput {...form.register('category')} className="flex-1">
-                      {categoryOptions.map((cat) => (
-                        <option key={cat} value={cat}>
-                          {formatCategoryLabel(cat)}
-                        </option>
-                      ))}
-                    </SelectInput>
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="sm"
-                      onClick={() => setAddingCustomCat((v) => !v)}
-                      title="Add a new custom category"
-                    >
-                      <FolderPlus className="h-4 w-4" />
-                    </Button>
-                  </div>
-
-                  {addingCustomCat ? (
-                    <div className="flex gap-2 rounded-xl border border-teal-200 bg-teal-50/50 p-2">
-                      <Input
-                        value={newCategoryName}
-                        onChange={(e) => setNewCategoryName(e.target.value)}
-                        placeholder="New category name (e.g. Lab Chemicals)"
-                        className="h-9 text-xs"
-                      />
-                      <Button
+      {expenses.error ? <AlertBanner variant="error" message={getSafeErrorMessage(expenses.error)} /> : null}
+      {expenses.isLoading ? (
+        <SkeletonBlock className="h-96" />
+      ) : (
+        <Split className="lg:grid-cols-[minmax(300px,1fr)_minmax(0,1.8fr)]">
+          <Panel title={month ? `Spent in ${monthLabel(month)}` : 'Spent in all months'}>
+            <Figure value={formatCurrencyMinor(total)}>
+              {change === null
+                ? null
+                : change === 0
+                  ? `The same as in ${lastMonth}`
+                  : `${formatCurrencyMinor(Math.abs(change))} ${change > 0 ? 'more' : 'less'} than in ${lastMonth}`}
+            </Figure>
+            {groups.length > 0 ? (
+              <>
+                <div className="-mx-2">
+                  {groups.map((group) => {
+                    const on = group.name === category;
+                    return (
+                      <button
+                        key={group.name}
                         type="button"
-                        size="sm"
-                        isLoading={addCategory.isPending}
-                        onClick={() => void handleAddCategory()}
+                        aria-pressed={on}
+                        onClick={() => setCategory(on ? null : group.name)}
+                        className={cn(
+                          'grid min-h-11 w-full cursor-pointer grid-cols-[104px_minmax(0,1fr)_auto] items-center gap-3 rounded-lg px-2 text-left',
+                          on ? 'bg-brand-50 text-brand-700' : 'hover:bg-slate-50',
+                        )}
                       >
-                        Add
-                      </Button>
-                    </div>
-                  ) : null}
+                        <span className="truncate">{plainLabel(group.name)}</span>
+                        <Meter percent={(group.total / groups[0]!.total) * 100} label={`${Math.round((group.total / total) * 100)} percent of the total`} />
+                        <strong className="font-semibold">{formatCurrencyMinor(group.total)}</strong>
+                      </button>
+                    );
+                  })}
                 </div>
-              </FieldWrapper>
-
-              <div className="grid grid-cols-2 gap-3">
-                <FieldWrapper
-                  label="Amount (₹)"
-                  required
-                  error={form.formState.errors.amountRupees?.message}
+                <p className="text-slate-600">{category ? 'Select it again to see every bill.' : 'Select a category to see only its bills.'}</p>
+              </>
+            ) : null}
+          </Panel>
+          <Panel
+            flush
+            title={category ? `${plainLabel(category)} bills` : 'Bills'}
+            action={<Input type="search" aria-label="Find a bill" placeholder="Find a bill" className="w-48" value={search} onChange={(e) => setSearch(e.target.value)} />}
+          >
+            {shown.length === 0 ? (
+              <EmptyLine>{items.length === 0 ? 'No expenses here yet.' : 'No bill matches this search.'}</EmptyLine>
+            ) : (
+              <>
+                <DataTable
+                  columns={[
+                    { label: 'Expense', width: 42 },
+                    { label: 'Category', width: 20 },
+                    { label: 'Date', width: 18 },
+                    { label: 'Amount', width: 20, align: 'right' },
+                    ...(canDelete ? [{ label: '', width: 10, align: 'right' as const }] : []),
+                  ]}
                 >
-                  <Input
-                    type="number"
-                    min={1}
-                    step="0.01"
-                    placeholder="2500"
-                    {...form.register('amountRupees', { valueAsNumber: true })}
-                  />
-                </FieldWrapper>
-                <FieldWrapper
-                  label="Date"
-                  required
-                  error={form.formState.errors.incurredOn?.message}
-                >
-                  <Input type="date" {...form.register('incurredOn')} />
-                </FieldWrapper>
-              </div>
+                  {shown.map((item) => (
+                    <Row key={item.id}>
+                      <NameCell name={item.title} detail={[item.vendorName, item.invoiceRef].filter(Boolean).join(', ')} />
+                      <td>{plainLabel(item.category || 'other')}</td>
+                      <td className="whitespace-nowrap">{formatDateShort(item.incurredOn)}</td>
+                      <td className="text-right font-semibold">{formatCurrencyMinor(item.amountMinorUnits)}</td>
+                      {canDelete ? (
+                        <td className="text-right">
+                          <RemoveButton label={`Delete ${item.title}`} onClick={() => setDeleting(item)} />
+                        </td>
+                      ) : null}
+                    </Row>
+                  ))}
+                </DataTable>
+                <ListFoot action={<strong className="font-semibold text-slate-900">{formatCurrencyMinor(sum(shown))}</strong>}>{plural(shown.length, 'expense')}</ListFoot>
+              </>
+            )}
+          </Panel>
+        </Split>
+      )}
 
-              <div className="grid grid-cols-2 gap-3">
-                <FieldWrapper label="Vendor / Payee">
-                  <Input placeholder="TNEB / Local Vendor" {...form.register('vendorName')} />
-                </FieldWrapper>
-                <FieldWrapper label="Bill / Invoice Ref">
-                  <Input placeholder="INV-2026-01" {...form.register('invoiceRef')} />
-                </FieldWrapper>
-              </div>
-
-              <Button type="submit" className="w-full" isLoading={createExpense.isPending}>
-                <Plus className="h-4 w-4" /> Save Expense
-              </Button>
-            </form>
-          </CardContent>
-        </Card>
-
-        {/* Right: Monthly-Wise Category Breakdown */}
-        <div className="space-y-4 lg:col-span-8">
-          <Card>
-            <CardContent className="flex flex-wrap items-center justify-between gap-4 py-4">
-              <div>
-                <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">
-                  Total Displayed Expenses
-                </p>
-                <p className="tabular-nums mt-0.5 text-2xl font-bold tracking-tight text-slate-900">
-                  {formatCurrencyMinor(expensesQuery.data?.totalMinorUnits ?? 0)}
-                </p>
-              </div>
-              <div className="flex flex-wrap gap-2">
-                <Badge tone="teal">{monthlyGroups.length} Month(s)</Badge>
-                <Badge tone="indigo">{items.length} Entry(ies)</Badge>
-                <Badge tone="slate">{categoryOptions.length} Categories</Badge>
-              </div>
-            </CardContent>
-          </Card>
-
-          {expensesQuery.isLoading ? (
-            <div className="space-y-3">
-              <SkeletonBlock className="h-32" />
-              <SkeletonBlock className="h-32" />
-            </div>
-          ) : monthlyGroups.length === 0 ? (
-            <Card>
-              <CardContent className="py-10">
-                <EmptyState
-                  icon={<ReceiptText className="h-5 w-5" />}
-                  title="No expenses recorded yet"
-                  description="Add an expense on the left. Expenses will automatically appear grouped month by month and by category."
-                />
-              </CardContent>
-            </Card>
-          ) : (
-            monthlyGroups.map((mGroup) => (
-              <Card key={mGroup.month}>
-                <CardHeader
-                  title={formatMonthHeading(mGroup.month)}
-                  description={`${mGroup.categories.length} categories recorded this month`}
-                  action={
-                    <div className="flex items-center gap-2">
-                      <Calendar className="h-4 w-4 text-teal-700" />
-                      <span className="text-base font-bold text-teal-900">
-                        {formatCurrencyMinor(mGroup.totalMinor)}
-                      </span>
-                    </div>
-                  }
-                />
-                <CardContent className="space-y-4">
-                  {/* Category summary pills */}
-                  <div className="flex flex-wrap gap-2">
-                    {mGroup.categories.map((catGroup) => (
-                      <div
-                        key={catGroup.category}
-                        className="flex items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs"
-                      >
-                        <Tag className="h-3 w-3 text-teal-700" />
-                        <span className="font-semibold text-slate-700">
-                          {formatCategoryLabel(catGroup.category)}:
-                        </span>
-                        <span className="font-mono font-bold text-slate-900">
-                          {formatCurrencyMinor(catGroup.totalMinor)}
-                        </span>
-                        <span className="text-[11px] text-slate-500">({catGroup.items.length})</span>
-                      </div>
-                    ))}
-                  </div>
-
-                  {/* Category-wise itemized blocks */}
-                  <div className="space-y-3">
-                    {mGroup.categories.map((catGroup) => (
-                      <div
-                        key={catGroup.category}
-                        className="overflow-hidden rounded-xl border border-slate-200/80"
-                      >
-                        <div className="flex items-center justify-between bg-slate-50/90 px-4 py-2 text-xs font-semibold text-slate-700">
-                          <span className="flex items-center gap-1.5">
-                            <Badge tone="teal">{formatCategoryLabel(catGroup.category)}</Badge>
-                            <span className="text-slate-500">{catGroup.items.length} item(s)</span>
-                          </span>
-                          <span className="font-mono text-slate-900">
-                            Subtotal: {formatCurrencyMinor(catGroup.totalMinor)}
-                          </span>
-                        </div>
-                        <div className="divide-y divide-slate-100">
-                          {catGroup.items.map((item) => (
-                            <div
-                              key={item.id}
-                              className="flex items-center justify-between gap-3 px-4 py-2.5 text-sm"
-                            >
-                              <div className="min-w-0">
-                                <p className="font-semibold text-slate-900">{item.title}</p>
-                                <p className="text-xs text-slate-500">
-                                  {formatDateShort(item.incurredOn)}
-                                  {item.vendorName ? ` • ${item.vendorName}` : ''}
-                                  {item.invoiceRef ? ` • Ref: ${item.invoiceRef}` : ''}
-                                </p>
-                              </div>
-                              <div className="flex shrink-0 items-center gap-2">
-                                <span className="font-mono font-semibold text-slate-900">
-                                  {formatCurrencyMinor(item.amountMinorUnits)}
-                                </span>
-                                {canDelete ? (
-                                  <Button
-                                    size="sm"
-                                    variant="ghost"
-                                    aria-label={`Delete ${item.title}`}
-                                    onClick={() => {
-                                      setDeleteErr(null);
-                                      setDeleteTarget(item);
-                                    }}
-                                  >
-                                    <Trash2 className="h-3.5 w-3.5 text-rose-600" />
-                                  </Button>
-                                ) : null}
-                              </div>
-                            </div>
-                          ))}
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                </CardContent>
-              </Card>
-            ))
-          )}
-        </div>
-      </div>
-
-      <ConfirmDeleteModal
-        open={Boolean(deleteTarget)}
-        onOpenChange={(o) => !o && setDeleteTarget(null)}
-        title="Delete Expense"
-        itemName={deleteTarget?.title ?? ''}
-        error={deleteErr}
-        isLoading={deleteExpense.isPending}
-        onConfirm={handleConfirmDelete}
-      />
+      <Modal open={adding} onOpenChange={setAdding} title="Add an expense">
+        {adding ? (
+          <ExpenseForm
+            usedCategories={expenses.data?.categories ?? []}
+            onSaved={(day) => {
+              if (month) move(day.slice(0, 7));
+              setAdding(false);
+            }}
+          />
+        ) : null}
+      </Modal>
+      {deleting ? (
+        <RemoveDialog title="Delete expense" name={deleting.title} onClose={() => setDeleting(null)} onRemove={() => remove.mutateAsync(deleting.id)} />
+      ) : null}
     </div>
+  );
+}
+
+function ExpenseForm({ usedCategories, onSaved }: { usedCategories: string[]; onSaved: (day: string) => void }) {
+  const { toast } = useToast();
+  const create = useCreateExpense();
+  const addCategory = useAddExpenseCategory();
+  const categories = useExpenseCategories();
+  const [error, setError] = useState<string | null>(null);
+  const form = useForm<CreateExpenseInput>({
+    resolver: zodResolver(createExpenseSchema),
+    defaultValues: { title: '', category: 'electricity', incurredOn: todayIso(), vendorName: '', invoiceRef: '' },
+  });
+  const { errors } = form.formState;
+  const category = useWatch({ control: form.control, name: 'category' });
+  const options = [...new Set([...COMMON_CATEGORIES, ...(categories.data ?? []), ...usedCategories])].sort();
+
+  const save = async (values: CreateExpenseInput) => {
+    setError(null);
+    try {
+      await create.mutateAsync(values);
+      toast({ title: `${values.title} saved`, variant: 'success' });
+      onSaved(values.incurredOn);
+    } catch (err) {
+      setError(applyApiErrorsToForm(err, form.setError));
+    }
+  };
+  return (
+    <form onSubmit={form.handleSubmit(save)} className="space-y-3.5" noValidate>
+      <FieldWrapper label="What was it for?" htmlFor="xp-title" required error={errors.title?.message}>
+        <Input id="xp-title" placeholder="Electricity bill, November" hasError={Boolean(errors.title)} {...form.register('title')} />
+      </FieldWrapper>
+      <div className="grid grid-cols-2 gap-3">
+        <FieldWrapper label="Amount (₹)" htmlFor="xp-amount" required error={errors.amountRupees ? 'Enter the amount' : undefined}>
+          <Input id="xp-amount" type="number" min={1} step="0.01" hasError={Boolean(errors.amountRupees)} {...form.register('amountRupees', { valueAsNumber: true })} />
+        </FieldWrapper>
+        <FieldWrapper label="Date" htmlFor="xp-date" required error={errors.incurredOn?.message}>
+          <Input id="xp-date" type="date" {...form.register('incurredOn')} />
+        </FieldWrapper>
+      </div>
+      <CategoryField
+        id="xp-category"
+        options={options}
+        value={category}
+        onChange={(value) => form.setValue('category', value, { shouldValidate: true })}
+        onAdd={(name) => addCategory.mutateAsync(name)}
+      />
+      <div className="grid grid-cols-2 gap-3">
+        <FieldWrapper label="Paid to" htmlFor="xp-vendor">
+          <Input id="xp-vendor" {...form.register('vendorName')} />
+        </FieldWrapper>
+        <FieldWrapper label="Bill number" htmlFor="xp-bill">
+          <Input id="xp-bill" {...form.register('invoiceRef')} />
+        </FieldWrapper>
+      </div>
+      {error ? <AlertBanner variant="error" message={error} /> : null}
+      <Button type="submit" size="lg" className="w-full" isLoading={create.isPending}>
+        Save expense
+      </Button>
+    </form>
   );
 }

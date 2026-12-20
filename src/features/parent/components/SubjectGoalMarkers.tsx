@@ -10,8 +10,8 @@ export function SubjectGoalMarkers({ subjects }: { subjects: SubjectGoalItem[] }
 
   if (rows.length === 0) {
     return (
-      <p className="text-sm text-slate-500">
-        No goals set yet. Your child can set a target for each subject in the student portal.
+      <p className="text-slate-600">
+        No goals yet. Your child can set one for each subject.
       </p>
     );
   }
@@ -27,15 +27,15 @@ export function SubjectGoalMarkers({ subjects }: { subjects: SubjectGoalItem[] }
             <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
               <span className="font-semibold text-slate-900">{subject.subjectName}</span>
               <span className="text-slate-600">
-                {average}% now · goal {target}%
+                {average}%, goal {target}%
               </span>
             </div>
-            <div className="relative mt-2.5 h-2.5 rounded-full bg-slate-100">
-              <div className="absolute inset-y-0 left-0 rounded-full bg-teal-600" style={{ width: `${clamp(average)}%` }} />
-              <div className="absolute -top-1 h-4 w-1 rounded bg-yellow-500" style={{ left: `calc(${clamp(target)}% - 2px)` }} />
+            <div className="relative mt-2.5 h-2.5 rounded bg-slate-200">
+              <div className="absolute inset-y-0 left-0 rounded bg-brand-600" style={{ width: `${clamp(average)}%` }} />
+              <div className="absolute -top-1 h-4 w-1 rounded bg-amber-600" style={{ left: `calc(${clamp(target)}% - 2px)` }} />
             </div>
-            <p className={`mt-1.5 text-xs ${reached ? 'text-emerald-700' : 'text-slate-500'}`}>
-              {reached ? 'Goal reached' : `${Math.round((target - average) * 10) / 10} points to go`}
+            <p className={`mt-1.5 text-[13px] ${reached ? 'font-semibold text-brand-700' : 'text-slate-600'}`}>
+              {reached ? 'Goal reached' : `${Math.round((target - average) * 10) / 10} more to go`}
             </p>
           </div>
         );

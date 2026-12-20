@@ -1,5 +1,5 @@
-import { useMemo, useState, type ReactNode } from 'react';
-import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
+import { Suspense, useMemo, useState, type ReactNode } from 'react';
+import { NavLink, Outlet, useNavigate } from 'react-router-dom';
 import {
   ArrowLeftRight,
   BookOpen,
@@ -7,9 +7,9 @@ import {
   ChevronRight,
   Download,
   ExternalLink,
-  GraduationCap,
   LogOut,
   Menu,
+  Settings,
   X,
 } from 'lucide-react';
 import { useAuth } from '@/app/providers/AuthContext';
@@ -20,6 +20,7 @@ import {
   type UserRole,
 } from '@/shared/types/auth';
 import { getInitials } from '@/shared/lib/formatters';
+import { SkeletonBlock } from '@/shared/components/ui/DataDisplay';
 import { cn } from '@/shared/lib/cn';
 import { getNavItemsForRole, type NavItem } from './navigation';
 
@@ -37,11 +38,24 @@ interface BeforeInstallPromptEvent extends Event {
   userChoice: Promise<{ outcome: 'accepted' | 'dismissed' }>;
 }
 
+/** The school's own logo, or its initials when it has not uploaded one. */
+function SchoolMark({ name, logoUrl }: { name: string; logoUrl?: string | null }) {
+  return logoUrl ? (
+    <img src={logoUrl} alt="" className="size-9 shrink-0 rounded-[9px] object-contain" />
+  ) : (
+    <span
+      aria-hidden="true"
+      className="flex size-9 shrink-0 items-center justify-center rounded-[9px] bg-brand-700 font-display text-[15px] font-bold text-white"
+    >
+      {getInitials(name.replace(/\s+school$/i, ''))}
+    </span>
+  );
+}
+
 export function AppShell({ children }: { children?: ReactNode }) {
   const { user, activeRole, switchActiveRole, logout } = useAuth();
   const { tenantInfo, tenantSlug, hasFeature } = useTenant();
   const navigate = useNavigate();
-  const location = useLocation();
 
   const [collapsed, setCollapsed] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -62,6 +76,8 @@ export function AppShell({ children }: { children?: ReactNode }) {
   const showBottomBar = MOBILE_PWA_ROLES.has(activeRole);
   const mobilePrimaryItems = navItems.filter((item) => item.mobilePrimary).slice(0, 4);
   const hasMultipleRoles = user.effectiveRoles.length > 1;
+  // On a computer the bar only appears when it has something to show.
+  const hasTopBar = hasMultipleRoles || activeRole === 'CLASS_TEACHER' || installPrompt !== null;
 
   // Group nav items cleanly for visual rhythm in the desktop sidebar
   const groupedSections: Array<{ group: string; items: NavItem[] }> = [];
@@ -75,13 +91,6 @@ export function AppShell({ children }: { children?: ReactNode }) {
     }
   }
 
-  const activeNavItem =
-    navItems.find((item) =>
-      item.to.split('/').length <= 2
-        ? location.pathname === item.to
-        : location.pathname.startsWith(item.to),
-    ) ?? navItems[0];
-
   const handleRoleSwitch = (nextRole: UserRole) => {
     switchActiveRole(nextRole);
     navigate(getDefaultRouteForRole(nextRole));
@@ -93,7 +102,7 @@ export function AppShell({ children }: { children?: ReactNode }) {
     navigate('/login', { replace: true });
   };
 
-  const brandName = tenantInfo?.name || tenantSlug || import.meta.env.VITE_APP_NAME || 'Smart School ERP';
+  const brandName = tenantInfo?.name || tenantSlug || import.meta.env.VITE_APP_NAME || 'Schoster';
 
   return (
     <div className="flex min-h-dvh bg-canvas text-slate-900 md:h-dvh md:overflow-hidden">
@@ -101,20 +110,18 @@ export function AppShell({ children }: { children?: ReactNode }) {
       <aside
         className={cn(
           'hidden md:flex md:h-dvh md:shrink-0 md:flex-col md:overflow-hidden md:border-r md:border-hairline md:bg-white md:transition-all md:duration-200',
-          collapsed ? 'md:w-[72px]' : 'md:w-[252px]',
+          collapsed ? 'md:w-[72px]' : 'md:w-[236px]',
         )}
       >
-        <div className="flex h-14 shrink-0 items-center justify-between border-b border-hairline px-3.5">
+        <div className="flex h-[72px] shrink-0 items-center justify-between px-4">
           <div className={collapsed ? 'hidden' : 'flex min-w-0 items-center gap-2.5'}>
-            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-brand-50 text-brand-700">
-              <GraduationCap className="h-4.5 w-4.5" />
-            </div>
+            <SchoolMark name={brandName} logoUrl={tenantInfo?.logoUrl} />
             {!collapsed ? (
               <div className="min-w-0">
-                <p className="truncate text-[13px] font-semibold tracking-[-0.01em] text-slate-900">
+                <p className="truncate font-display text-sm font-bold text-slate-900">
                   {brandName}
                 </p>
-                <p className="truncate text-[11px] font-medium text-slate-500">
+                <p className="truncate text-xs text-slate-600">
                   {getRoleLabel(activeRole)}
                 </p>
               </div>
@@ -134,17 +141,17 @@ export function AppShell({ children }: { children?: ReactNode }) {
         </div>
 
         <nav
-          className="flex-1 space-y-5 overflow-y-auto overscroll-contain px-2.5 py-4"
+          className="flex-1 space-y-4 overflow-y-auto overscroll-contain px-3 py-2"
           aria-label="Primary navigation"
         >
           {groupedSections.map((section) => (
-            <div key={section.group} className="space-y-1">
+            <div key={section.group} className="space-y-0.5 [&:not(:has(a))]:hidden">
               {!collapsed ? (
-                <p className="px-2.5 pb-1 text-[10px] font-semibold uppercase tracking-[0.07em] text-slate-500">
+                <p className="px-2.5 pb-0.5 text-xs text-slate-500">
                   {section.group}
                 </p>
               ) : null}
-              {section.items.map((item) => {
+              {section.items.filter((item) => item.to !== '/settings').map((item) => {
                 const Icon = item.icon;
                 return (
                   <NavLink
@@ -153,7 +160,7 @@ export function AppShell({ children }: { children?: ReactNode }) {
                     end={item.to.split('/').length <= 2}
                     className={({ isActive }) =>
                       cn(
-                        'group relative flex items-center gap-2.5 rounded-lg px-2.5 py-2.5 text-[13px] font-medium transition-colors',
+                        'group relative flex min-h-9 items-center gap-2.5 rounded-lg px-2.5 text-sm transition-colors',
                         isActive
                           ? 'bg-brand-700 font-semibold text-white'
                           : 'text-slate-700 hover:bg-slate-50 hover:text-brand-700',
@@ -166,8 +173,8 @@ export function AppShell({ children }: { children?: ReactNode }) {
                       <>
                         <Icon
                           className={cn(
-                            'h-4 w-4 shrink-0 transition-colors',
-                            isActive ? 'text-white' : 'text-slate-500 group-hover:text-brand-700',
+                            'size-[18px] shrink-0 transition-colors',
+                            isActive ? 'text-white' : 'text-slate-600 group-hover:text-brand-700',
                           )}
                         />
                         {!collapsed ? <span className="truncate">{item.label}</span> : null}
@@ -180,51 +187,32 @@ export function AppShell({ children }: { children?: ReactNode }) {
           ))}
         </nav>
 
-        <div className="shrink-0 border-t border-hairline bg-white p-2.5">
-          <a
-            href="/docs"
-            target="_blank"
-            rel="noopener noreferrer"
-            className={cn(
-              'mb-2 flex items-center gap-2 rounded-lg px-2.5 py-1.5 text-xs font-medium text-slate-500 transition hover:bg-slate-50 hover:text-brand-700',
-              collapsed && 'justify-center px-2',
-            )}
-            title="Documentation & Guide"
-          >
-            <BookOpen className="h-3.5 w-3.5 shrink-0 text-slate-500" />
-            {!collapsed ? (
-              <>
-                <span className="flex-1 truncate">User Guide</span>
-                <ExternalLink className="h-3 w-3 shrink-0 opacity-50" />
-              </>
-            ) : null}
-          </a>
-
-          <div className={cn('flex items-center gap-2 rounded-lg border border-hairline bg-slate-50 p-1.5', collapsed && 'flex-col justify-center border-0 bg-transparent p-0')}>
+        <div className="shrink-0 border-t border-hairline bg-white p-3">
+          <div className={cn('flex items-center gap-1', collapsed && 'flex-col justify-center')}>
             <button
               type="button"
               onClick={() => navigate('/settings')}
-              className="flex min-w-0 flex-1 items-center gap-2 rounded-md p-1 text-left transition hover:bg-slate-50 cursor-pointer"
+              className="flex min-h-11 min-w-0 flex-1 items-center gap-2.5 rounded-lg px-1.5 text-left transition hover:bg-slate-50 cursor-pointer"
               title="Open Settings"
             >
-              <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-brand-50 text-[11px] font-semibold text-brand-700 ring-1 ring-inset ring-brand-700/15">
+              <div className="flex size-8 shrink-0 items-center justify-center rounded-full bg-highlight-soft text-xs font-semibold text-highlight">
                 {getInitials(user.fullName)}
               </div>
               {!collapsed ? (
-                <div className="min-w-0 flex-1">
-                  <p className="truncate text-xs font-semibold text-slate-900">{user.fullName}</p>
-                  <p className="truncate text-[11px] text-slate-500">{user.email}</p>
-                </div>
+                <>
+                  <span className="min-w-0 flex-1 truncate text-sm text-slate-900">{user.fullName}</span>
+                  <Settings className="size-4 shrink-0 text-slate-600" />
+                </>
               ) : null}
             </button>
             <button
               type="button"
               onClick={() => void handleLogout()}
-              className="rounded-md p-1.5 text-slate-500 transition hover:bg-rose-50 hover:text-rose-600 cursor-pointer"
+              className="flex size-9 shrink-0 items-center justify-center rounded-lg text-slate-600 transition hover:bg-rose-50 hover:text-rose-600 cursor-pointer"
               aria-label="Sign out"
               title="Sign out"
             >
-              <LogOut className="h-3.5 w-3.5" />
+              <LogOut className="size-4" />
             </button>
           </div>
         </div>
@@ -233,32 +221,29 @@ export function AppShell({ children }: { children?: ReactNode }) {
       {/* Main Column — Independent scroll container */}
       <div className="flex min-w-0 flex-1 flex-col md:h-dvh md:overflow-hidden">
         {/* Top Bar */}
-        <header className="sticky top-0 z-30 shrink-0 border-b border-hairline bg-white pt-[env(safe-area-inset-top)]">
+        <header
+          className={cn(
+            'sticky top-0 z-30 shrink-0 border-b border-hairline bg-white pt-[env(safe-area-inset-top)]',
+            // On a phone, the bottom bar and its More menu cover the same things.
+            showBottomBar && (hasTopBar ? 'hidden md:block' : 'hidden'),
+            !showBottomBar && !hasTopBar && 'md:hidden',
+          )}
+        >
           <div className="flex h-14 items-center justify-between gap-2 px-4 sm:gap-3 sm:px-6">
             <div className="flex min-w-0 items-center gap-2.5 sm:gap-3">
               <button
                 type="button"
                 onClick={() => setMobileMenuOpen(true)}
-                className="shrink-0 rounded-lg border border-slate-200 p-2 text-slate-600 hover:bg-slate-50 md:hidden"
+                className="flex size-11 shrink-0 items-center justify-center rounded-lg text-slate-700 hover:bg-slate-50 md:hidden"
                 aria-label="Open navigation menu"
               >
-                <Menu className="h-4 w-4" />
+                <Menu className="size-5" />
               </button>
               <div className="min-w-0 md:hidden">
                 <p className="truncate text-sm font-semibold leading-tight text-slate-900">{brandName}</p>
-                <p className="truncate text-[11px] font-medium text-brand-700">
+                <p className="truncate text-xs text-slate-600">
                   {getRoleLabel(activeRole)}
                 </p>
-              </div>
-              {/* Desktop Breadcrumb */}
-              <div className="hidden items-center gap-2 text-xs md:flex">
-                <span className="font-medium text-slate-400">
-                  {brandName}
-                </span>
-                <span className="text-slate-300">/</span>
-                <span className="font-semibold text-slate-800">
-                  {activeNavItem?.label ?? 'Workspace'}
-                </span>
               </div>
             </div>
 
@@ -287,13 +272,6 @@ export function AppShell({ children }: { children?: ReactNode }) {
                         : 'Class: Unassigned'}
                   </span>
                 </button>
-              ) : null}
-
-              {tenantSlug ? (
-                <span className="hidden items-center gap-1.5 rounded-md border border-slate-200 bg-slate-50 px-2.5 py-1 text-[11px] font-medium text-slate-600 lg:inline-flex">
-                  <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
-                  <span className="font-mono">{tenantSlug}</span>
-                </span>
               ) : null}
 
               {installPrompt ? (
@@ -362,10 +340,10 @@ export function AppShell({ children }: { children?: ReactNode }) {
           <main
             className={cn(
               'mx-auto w-full max-w-[1360px] p-4 sm:p-6 lg:p-8',
-              showBottomBar ? 'pb-24 md:pb-10' : 'pb-10',
+              showBottomBar ? 'pt-[max(1rem,env(safe-area-inset-top))] pb-24 sm:pt-6 md:pb-10 lg:pt-8' : 'pb-10',
             )}
           >
-            {children ?? <Outlet />}
+            {<Suspense fallback={<SkeletonBlock className="h-64 rounded-2xl" />}>{children ?? <Outlet />}</Suspense>}
           </main>
         </div>
       </div>
@@ -380,15 +358,13 @@ export function AppShell({ children }: { children?: ReactNode }) {
           <div className="fixed inset-y-0 left-0 flex w-72 flex-col bg-white shadow-2xl">
             <div className="flex h-14 items-center justify-between border-b border-hairline px-4">
               <div className="flex items-center gap-2.5">
-                <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-brand-50 text-brand-700">
-                  <GraduationCap className="h-4 w-4" />
-                </div>
+                <SchoolMark name={brandName} logoUrl={tenantInfo?.logoUrl} />
                 <span className="truncate text-sm font-semibold text-slate-900">{brandName}</span>
               </div>
               <button
                 type="button"
                 onClick={() => setMobileMenuOpen(false)}
-                className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-50"
+                className="flex size-11 items-center justify-center rounded-lg text-slate-600 hover:bg-slate-50"
                 aria-label="Close menu"
               >
                 <X className="h-4 w-4" />
@@ -398,8 +374,8 @@ export function AppShell({ children }: { children?: ReactNode }) {
             <nav className="flex-1 space-y-4 overflow-y-auto p-3">
               {hasMultipleRoles ? (
                 <div className="rounded-lg border border-hairline bg-white p-2">
-                  <p className="mb-1.5 px-1 text-[10px] font-semibold tracking-wider text-slate-400 uppercase">
-                    Switch Role
+                  <p className="mb-1.5 px-1 text-[13px] text-slate-600">
+                    Switch role
                   </p>
                   <div className="grid grid-cols-2 gap-1">
                     {user.effectiveRoles.map((role) => (
@@ -422,7 +398,7 @@ export function AppShell({ children }: { children?: ReactNode }) {
               ) : null}
               {groupedSections.map((section) => (
                 <div key={section.group} className="space-y-1">
-                  <p className="px-2.5 text-[10px] font-semibold uppercase tracking-wider text-slate-500">
+                  <p className="px-2.5 text-[13px] text-slate-500">
                     {section.group}
                   </p>
                   {section.items.map((item) => {
@@ -435,14 +411,14 @@ export function AppShell({ children }: { children?: ReactNode }) {
                         onClick={() => setMobileMenuOpen(false)}
                         className={({ isActive }) =>
                           cn(
-                            'flex items-center gap-2.5 rounded-lg px-2.5 py-2.5 text-[13px] font-medium',
+                            'flex min-h-11 items-center gap-3 rounded-lg px-2.5 text-[15px]',
                             isActive
                               ? 'bg-brand-700 font-semibold text-white'
                               : 'text-slate-700 hover:bg-slate-50',
                           )
                         }
                       >
-                        <Icon className="h-4 w-4 shrink-0" />
+                        <Icon className="size-5 shrink-0" />
                         <span>{item.label}</span>
                       </NavLink>
                     );
@@ -452,6 +428,18 @@ export function AppShell({ children }: { children?: ReactNode }) {
             </nav>
 
             <div className="border-t border-hairline bg-white p-4">
+              {installPrompt ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    void installPrompt.prompt();
+                    setInstallPrompt(null);
+                  }}
+                  className="mb-3 flex min-h-11 w-full items-center gap-2 rounded-lg bg-brand-50 px-3 text-sm font-semibold text-brand-700"
+                >
+                  <Download className="size-4 shrink-0" /> Install app
+                </button>
+              ) : null}
               <a
                 href="/docs"
                 target="_blank"
@@ -460,7 +448,7 @@ export function AppShell({ children }: { children?: ReactNode }) {
                 className="mb-3 flex w-full items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-medium text-slate-700 hover:bg-slate-100"
               >
                 <BookOpen className="h-3.5 w-3.5 shrink-0 text-slate-500" />
-                <span className="flex-1">User Guide</span>
+                <span className="flex-1">User guide</span>
                 <ExternalLink className="h-3 w-3 shrink-0 opacity-60" />
               </a>
               <button
@@ -471,7 +459,7 @@ export function AppShell({ children }: { children?: ReactNode }) {
                 }}
                 className="mb-3 flex w-full items-center gap-2.5 rounded-lg p-1.5 text-left hover:bg-slate-50"
               >
-                <div className="flex h-8 w-8 items-center justify-center rounded-md bg-brand-50 text-xs font-semibold text-brand-700">
+                <div className="flex size-9 items-center justify-center rounded-full bg-highlight-soft text-xs font-semibold text-highlight">
                   {getInitials(user.fullName)}
                 </div>
                 <div className="min-w-0">
@@ -485,7 +473,7 @@ export function AppShell({ children }: { children?: ReactNode }) {
                 className="flex w-full items-center justify-center gap-2 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-medium text-rose-700"
               >
                 <LogOut className="h-3.5 w-3.5" />
-                Sign Out
+                Sign out
               </button>
             </div>
           </div>
@@ -498,7 +486,7 @@ export function AppShell({ children }: { children?: ReactNode }) {
           aria-label="Mobile navigation"
           className="pb-safe fixed inset-x-0 bottom-0 z-40 border-t border-hairline bg-white/95 px-2 pt-1.5 backdrop-blur-xs md:hidden"
         >
-          <div className="grid grid-cols-5 items-center gap-1">
+          <div className="grid auto-cols-fr grid-flow-col items-center gap-1">
             {mobilePrimaryItems.map((item) => {
               const Icon = item.icon;
               return (
@@ -508,13 +496,13 @@ export function AppShell({ children }: { children?: ReactNode }) {
                   end={item.to.split('/').length <= 2}
                   className={({ isActive }) =>
                     cn(
-                      'flex flex-col items-center justify-center gap-0.5 rounded-lg py-1.5 text-[10px] font-medium transition',
-                      isActive ? 'font-semibold text-brand-700' : 'text-slate-500',
+                      'flex min-h-12 flex-col items-center justify-center gap-0.5 rounded-lg text-xs font-medium transition',
+                      isActive ? 'font-semibold text-brand-700' : 'text-slate-600',
                     )
                   }
                 >
-                  <Icon className="h-4.5 w-4.5" />
-                  <span className="max-w-full truncate px-1">
+                  <Icon className="size-[22px]" />
+                  <span className="max-w-full truncate">
                     {item.shortLabel ?? item.label}
                   </span>
                 </NavLink>
@@ -523,9 +511,9 @@ export function AppShell({ children }: { children?: ReactNode }) {
             <button
               type="button"
               onClick={() => setMobileMenuOpen(true)}
-              className="flex flex-col items-center justify-center gap-0.5 rounded-lg py-1.5 text-[10px] font-medium text-slate-500"
+              className="flex min-h-12 flex-col items-center justify-center gap-0.5 rounded-lg text-xs font-medium text-slate-600"
             >
-              <Menu className="h-4.5 w-4.5" />
+              <Menu className="size-[22px]" />
               <span>More</span>
             </button>
           </div>

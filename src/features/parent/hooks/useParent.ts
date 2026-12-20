@@ -39,6 +39,14 @@ export function useChildBehaviorActivity(studentId: string | null) {
   });
 }
 
+export function useChildAttendance(studentId: string | null) {
+  return useQuery({
+    queryKey: ['parent', 'attendance', studentId ?? 'none'],
+    queryFn: () => parentService.getChildAttendance(studentId!),
+    enabled: Boolean(studentId),
+  });
+}
+
 export function useChildTeacherNotes(studentId: string | null) {
   return useQuery({
     queryKey: parentKeys.notes(studentId ?? 'none'),

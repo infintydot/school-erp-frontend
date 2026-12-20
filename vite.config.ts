@@ -7,7 +7,7 @@ import { fileURLToPath, URL } from 'node:url';
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), '');
   const apiTarget = env.VITE_API_PROXY_TARGET || 'http://localhost:3000';
-  const appName = env.VITE_APP_NAME || 'Smart School ERP';
+  const appName = env.VITE_APP_NAME || 'Schoster';
 
   return {
     plugins: [
@@ -15,13 +15,13 @@ export default defineConfig(({ mode }) => {
       tailwindcss(),
       VitePWA({
         registerType: 'autoUpdate',
-        includeAssets: ['pwa-icon.svg', 'pwa-icon-maskable.svg', 'campus.webp', 'login-campus-hd.webp'],
+        includeAssets: ['pwa-icon.svg', 'pwa-icon-maskable.svg', 'login-campus-hd.webp'],
         manifest: {
           name: appName,
-          short_name: 'SchoolERP',
-          description: 'Multi-Tenant Smart School Management SaaS & Adaptive Learning Portal',
-          theme_color: '#10483f',
-          background_color: '#f6f8f7',
+          short_name: 'Schoster',
+          description: 'Schoster: school management and learning platform',
+          theme_color: '#2450d6',
+          background_color: '#f8f9fd',
           display: 'standalone',
           orientation: 'portrait-primary',
           start_url: '/',

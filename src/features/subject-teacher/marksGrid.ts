@@ -118,11 +118,6 @@ export function readRow(
   };
 }
 
-/** "7 marks in a 5-mark section" reads as 1.4 correct answers. */
-export function correctCount(marks: number, column: MarksColumn): number {
-  return Math.round((marks / column.marksPerQuestion) * 10) / 10;
-}
-
 /** A section at half marks or less needs work. */
 const WEAK_SECTION_PERCENTAGE = 50;
 const STRONG_SECTION_PERCENTAGE = 86;
