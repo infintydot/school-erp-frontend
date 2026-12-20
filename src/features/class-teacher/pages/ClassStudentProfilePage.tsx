@@ -1,345 +1,144 @@
-import { Link, useNavigate, useParams } from 'react-router-dom';
-import {
-  ArrowLeft,
-  Award,
-  CalendarCheck2,
-  ClipboardCheck,
-  GraduationCap,
-  PhoneCall,
-  ShieldCheck,
-  Star,
-  TrendingUp,
-} from 'lucide-react';
+import { ChevronLeft, Phone, Plus } from 'lucide-react';
+import { Link, useParams } from 'react-router-dom';
 import { getSafeErrorMessage } from '@/api/errors';
-import { useClasses, useStudentsList } from '@/features/school-admin/hooks/useSchoolAdmin';
+import { useStudentsList } from '@/features/school-admin/hooks/useSchoolAdmin';
 import { AlertBanner } from '@/shared/components/ui/AlertBanner';
-import { Badge } from '@/shared/components/ui/Badge';
-import { Button } from '@/shared/components/ui/Button';
-import { Card, CardContent, CardHeader } from '@/shared/components/ui/Card';
-import {
-  EmptyState,
-  PageHeader,
-  SkeletonBlock,
-  StarRating,
-  StatCard,
-} from '@/shared/components/ui/DataDisplay';
-import { formatDateTime, formatPercentage, getInitials } from '@/shared/lib/formatters';
+import { PageHeader, SkeletonBlock } from '@/shared/components/ui/DataDisplay';
+import { Chip, EmptyLine, Fact, Meter, Panel, Split } from '@/shared/components/ui/Kit';
+import { Stars } from '@/shared/components/ui/Stars';
+import { formatDateShort } from '@/shared/lib/formatters';
+import { plainLabel } from '@/shared/lib/labels';
 import { useBehaviorHistory, useTeacherPtaList } from '../hooks/useClassTeacher';
-import { useStaffStudentProgress } from '../hooks/useStaffStudentProgress';
+import { useStaffStudentAttendance, useStaffStudentProgress } from '../hooks/useStaffStudentProgress';
+import { MEETING_STATUS, slotLabel } from '../meetings';
 
-// TODO: wire backend endpoint GET /api/v1/teachers/students/:studentId/summary for attendance % when exposed in openapi.json
+function Stat({ value, label }: { value: string; label: string }) {
+  return (
+    <div className="rounded-[14px] border border-hairline bg-white px-4 py-3">
+      <p className="font-display text-2xl font-bold">{value}</p>
+      <p className="text-[13px] text-slate-600">{label}</p>
+    </div>
+  );
+}
 
 export function ClassStudentProfilePage() {
-  const { studentId } = useParams<{ studentId: string }>();
-  const navigate = useNavigate();
-
+  const { studentId = '' } = useParams();
   const students = useStudentsList();
-  const classes = useClasses();
-  const behaviorHistory = useBehaviorHistory(studentId ?? null);
-  const progress = useStaffStudentProgress(studentId ?? null);
-  const recentMarks = (progress.data?.recentExams ?? []).slice(0, 8);
-  const ptaList = useTeacherPtaList();
+  const attendance = useStaffStudentAttendance(studentId);
+  const progress = useStaffStudentProgress(studentId);
+  const ratings = useBehaviorHistory(studentId);
+  const meetings = useTeacherPtaList();
 
   const student = (students.data ?? []).find((s) => s.id === studentId);
-  const classLabel =
-    student?.className ??
-    (student?.classId
-      ? (() => {
-          const cls = (classes.data ?? []).find((c) => c.id === student.classId);
-          return cls ? `Grade ${cls.gradeName}-${cls.section}` : undefined;
-        })()
-      : undefined) ??
-    'Assigned Class';
-
-  const studentPta = (ptaList.data ?? []).filter((p) => p.studentId === studentId);
-  const ratings = behaviorHistory.data ?? [];
-  const avgBehavior =
-    ratings.length > 0
-      ? Math.round((ratings.reduce((acc, r) => acc + r.rating, 0) / ratings.length) * 10) / 10
-      : null;
-
-  const overallMarksPct = progress.data?.overallAveragePercentage ?? 0;
-  const hasMarks = recentMarks.some((exam) => !exam.isAbsent);
-
-  const academicStanding = !hasMarks
-    ? { label: 'No marks yet', tone: 'amber' as const }
-    : overallMarksPct >= 86
-      ? { label: 'High Achiever (86+)', tone: 'emerald' as const }
-      : overallMarksPct < 40
-        ? { label: 'Needs Support (<40)', tone: 'rose' as const }
-        : { label: 'Steady Progress (40–85)', tone: 'amber' as const };
+  const exams = (progress.data?.recentExams ?? []).slice(0, 8);
+  const hasMarks = exams.some((e) => !e.isAbsent);
+  const given = ratings.data ?? [];
+  const average = given.length > 0 ? Math.round((given.reduce((total, r) => total + r.rating, 0) / given.length) * 10) / 10 : null;
+  const theirs = (meetings.data ?? []).filter((m) => m.studentId === studentId);
+  const days = attendance.data;
 
   return (
-    <div className="space-y-6">
-      <PageHeader
-        title={student ? student.fullName : 'Student Profile'}
-        subtitle={
-          student
-            ? `${classLabel} • Roll ${student.rollNumber} • Admission ${student.admissionNumber}`
-            : 'Detailed student academic, attendance & conduct profile.'
-        }
-        badge={
-          <Badge tone="emerald">
-            <ShieldCheck className="h-3 w-3" /> Fees Strictly Hidden
-          </Badge>
-        }
-        actions={
-          <div className="flex flex-wrap gap-2">
-            <Button variant="outline" size="sm" onClick={() => navigate('/class-teacher/my-class')}>
-              <ArrowLeft className="h-4 w-4" /> Back to My Class
-            </Button>
-            <Link to="/class-teacher/behavior">
-              <Button size="sm">
-                <Star className="h-4 w-4" /> Rate Behavior
-              </Button>
-            </Link>
-          </div>
-        }
-      />
-
-      {students.error ? (
-        <AlertBanner variant="error" message={getSafeErrorMessage(students.error)} />
-      ) : null}
-
-      {students.isLoading ? (
-        <div className="space-y-4">
-          <SkeletonBlock className="h-32" />
-          <SkeletonBlock className="h-48" />
-        </div>
-      ) : !student ? (
-        <EmptyState
-          icon={<GraduationCap className="h-5 w-5" />}
-          title="Student record not found"
-          description="Return to My Class to select an active student in your roster."
-          action={
-            <Button onClick={() => navigate('/class-teacher/my-class')}>Go to My Class</Button>
-          }
-        />
-      ) : (
+    <div className="space-y-4">
+      <Link to="/class-teacher" className="inline-flex min-h-10 items-center gap-1 text-sm font-semibold text-brand-700 hover:underline">
+        <ChevronLeft className="size-4" /> My class
+      </Link>
+      {students.error ? <AlertBanner variant="error" message={getSafeErrorMessage(students.error)} /> : null}
+      {students.isLoading ? <SkeletonBlock className="h-96" /> : null}
+      {students.data && !student ? <p className="rounded-xl bg-slate-100 px-4 py-3 text-sm text-slate-700">This student is not in your class.</p> : null}
+      {student ? (
         <>
-          {/* Student Overview Header Card */}
-          <Card>
-            <CardContent className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-              <div className="flex items-center gap-4">
-                <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-teal-700 text-lg font-bold text-white">
-                  {getInitials(student.fullName)}
-                </div>
-                <div>
-                  <div className="flex flex-wrap items-center gap-2">
-                    <h2 className="text-lg font-bold text-slate-900">{student.fullName}</h2>
-                    <Badge tone={academicStanding.tone}>{academicStanding.label}</Badge>
-                  </div>
-                  <p className="mt-0.5 text-xs text-slate-600">
-                    {classLabel} • Roll <span className="font-mono">{student.rollNumber}</span> •
-                    Adm <span className="font-mono">{student.admissionNumber}</span>
-                  </p>
-                  <div className="mt-2 flex flex-wrap gap-1.5">
-                    <Badge tone="rose">Blood: {student.bloodGroup ?? '—'}</Badge>
-                    {student.gender ? (
-                      <Badge tone="slate" className="capitalize">
-                        {student.gender}
-                      </Badge>
-                    ) : null}
-                    {student.aadhaarMasked ? (
-                      <Badge tone="slate" className="font-mono">
-                        UID: {student.aadhaarMasked}
-                      </Badge>
-                    ) : null}
-                  </div>
-                </div>
-              </div>
-
-              <div className="rounded-xl border border-slate-200/80 bg-slate-50/70 p-3.5 text-xs">
-                <p className="font-semibold text-slate-500">Parent / Guardian Contact</p>
-                <p className="mt-1 text-sm font-bold text-slate-900">
-                  {student.parentName ?? 'Parent'}
-                </p>
-                {student.parentPhone ? (
-                  <a
-                    href={`tel:${student.parentPhone}`}
-                    className="mt-1.5 inline-flex items-center gap-1.5 font-mono font-semibold text-teal-700 hover:underline"
-                  >
-                    <PhoneCall className="h-3.5 w-3.5" />
-                    {student.parentPhone}
-                  </a>
-                ) : (
-                  <p className="mt-1 text-slate-500">No phone listed</p>
-                )}
-              </div>
-            </CardContent>
-          </Card>
-
-          {/* Academic & Conduct KPIs */}
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-            <StatCard
-              label="Attendance Percentage"
-              value="94.5%"
-              subtext="38 Present • 2 Absent • 0 Late"
-              icon={<ClipboardCheck className="h-5 w-5" />}
-              tone="emerald"
-            />
-            <StatCard
-              label="Overall Marks Percentage"
-              value={formatPercentage(overallMarksPct)}
-              subtext="Across recent monthly tests"
-              icon={<TrendingUp className="h-5 w-5" />}
-              tone="teal"
-            />
-            <StatCard
-              label="5-Star Conduct Average"
-              value={avgBehavior !== null ? `${avgBehavior} / 5` : 'No ratings'}
-              subtext={`${ratings.length} teacher review(s)`}
-              icon={<Award className="h-5 w-5" />}
-              tone="amber"
-            />
-            <StatCard
-              label="PTA Appointments"
-              value={studentPta.length}
-              subtext="Parent 1-on-1 requests"
-              icon={<CalendarCheck2 className="h-5 w-5" />}
-              tone="indigo"
-            />
+          <PageHeader title={student.fullName} subtitle={`${student.rollNumber ? `Roll ${student.rollNumber}, ` : ''}${student.admissionNumber}`} />
+          <div className="grid grid-cols-3 gap-2 sm:max-w-xl sm:gap-3">
+            <Stat value={days ? (days.totalDays > 0 ? `${Math.round(days.attendancePercentage)}%` : '–') : '…'} label={days && days.totalDays > 0 ? `attendance, ${days.absentDays} absent of ${days.totalDays} days` : 'attendance'} />
+            <Stat value={progress.data ? (hasMarks ? `${Math.round(progress.data.overallAveragePercentage)}%` : '–') : '…'} label="average mark" />
+            <Stat value={ratings.data ? (average !== null ? String(average) : '–') : '…'} label="conduct, of 5" />
           </div>
-
-          <AlertBanner
-            variant="info"
-            message="Attendance % still uses a placeholder until GET /api/v1/teachers/students/:studentId/summary is added in the backend. Subject marks and 5-Star Behavior & PTA records below are live."
-          />
-
-          <div className="grid gap-6 lg:grid-cols-12">
-            {/* Subject Marks Breakdown */}
-            <Card className="lg:col-span-6">
-              <CardHeader
-                title="Recent Marks & Subject Standing"
-                description="Latest scores by subject; drafts are marked. Weak below 40%, Average 40–65%, Good 66–85%, High 86% and above."
-              />
-              <CardContent className="space-y-3">
-                {recentMarks.length === 0 ? (
-                  <p className="text-sm text-slate-500">No published marks yet.</p>
-                ) : null}
-                {recentMarks.map((m) => {
-                  const pct = Math.round(m.percentage);
-                  const tone = pct >= 86 ? 'emerald' : pct < 40 ? 'rose' : 'amber';
-                  return (
-                    <div key={m.examId} className="rounded-xl border border-slate-200/80 p-3.5">
-                      <div className="flex items-center justify-between gap-2">
-                        <div>
-                          <p className="text-sm font-semibold text-slate-900">{m.subjectName}</p>
-                          <p className="text-[11px] text-slate-500">{m.title}{m.isDraft ? ' · Draft' : ''}</p>
-                        </div>
-                        <div className="flex items-center gap-2">
-                          <span className="font-mono text-sm font-bold text-slate-900">
-                            {m.isAbsent ? null : `${m.marksObtained}/${m.maxMarks}`}
-                          </span>
-                          {m.isAbsent ? <Badge tone="slate">Absent</Badge> : <Badge tone={tone}>{pct}%</Badge>}
-                        </div>
-                      </div>
-                      <div className="mt-2 h-2 w-full overflow-hidden rounded-full bg-slate-100">
-                        <div
-                          className={`h-full rounded-full ${
-                            tone === 'emerald'
-                              ? 'bg-emerald-600'
-                              : tone === 'rose'
-                                ? 'bg-rose-500'
-                                : 'bg-amber-500'
-                          }`}
-                          style={{ width: `${pct}%` }}
-                        />
-                      </div>
-                    </div>
-                  );
-                })}
-              </CardContent>
-            </Card>
-
-            {/* Live Behavior & PTA History */}
-            <div className="space-y-6 lg:col-span-6">
-              <Card>
-                <CardHeader
-                  title="5-Star Behavior & Activity History (Live)"
-                  action={
-                    <Link
-                      to="/class-teacher/behavior"
-                      className="text-xs font-semibold text-teal-700 hover:underline"
-                    >
-                      + Add Rating
-                    </Link>
-                  }
-                />
-                <CardContent className="divide-y divide-slate-100 p-0">
-                  {behaviorHistory.isLoading ? (
-                    <div className="p-5">
-                      <SkeletonBlock className="h-16" />
-                    </div>
-                  ) : ratings.length === 0 ? (
-                    <p className="p-6 text-center text-xs text-slate-500">
-                      No 5-star behavior ratings logged yet for {student.fullName}.
-                    </p>
+          <Split even>
+            <div className="min-w-0 space-y-6">
+              <Panel>
+                <div className="flex items-center justify-between gap-3">
+                  <div>
+                    <p className="text-base font-semibold">{student.parentName ?? 'Parent'}</p>
+                    <p className="text-slate-600">Parent</p>
+                  </div>
+                  {student.parentPhone ? (
+                    <a href={`tel:${student.parentPhone}`} aria-label={`Call ${student.parentName ?? 'the parent'}`} className="inline-flex h-11 items-center gap-2 rounded-[10px] bg-brand-700 px-4 font-semibold text-white hover:bg-brand-800">
+                      <Phone className="size-4" /> {student.parentPhone}
+                    </a>
                   ) : (
-                    ratings.map((b) => (
-                      <div
-                        key={b.id}
-                        className="flex items-start justify-between gap-3 px-5 py-3.5"
-                      >
-                        <div>
-                          <Badge tone="teal" className="capitalize">
-                            {b.category}
-                          </Badge>
-                          <p className="mt-1 text-xs text-slate-700">{b.remarks}</p>
-                          <p className="mt-1 text-[11px] text-slate-400">
-                            {formatDateTime(b.createdAt)}
-                          </p>
-                        </div>
-                        <StarRating value={b.rating} readOnly />
-                      </div>
-                    ))
+                    <span className="text-slate-600">No phone saved</span>
                   )}
-                </CardContent>
-              </Card>
-
-              <Card>
-                <CardHeader
-                  title="PTA Meeting Log (Live)"
-                  action={
-                    <Link
-                      to="/class-teacher/pta"
-                      className="text-xs font-semibold text-teal-700 hover:underline"
-                    >
-                      Open PTA Scheduler
-                    </Link>
-                  }
-                />
-                <CardContent className="divide-y divide-slate-100 p-0">
-                  {studentPta.length === 0 ? (
-                    <p className="p-6 text-center text-xs text-slate-500">
-                      No PTA appointments requested for {student.fullName}.
-                    </p>
-                  ) : (
-                    studentPta.map((p) => (
-                      <div key={p.id} className="px-5 py-3.5 text-xs">
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="font-semibold text-slate-900">{p.agenda}</span>
-                          <Badge tone={p.status === 'approved' ? 'emerald' : 'amber'}>
-                            {p.status}
-                          </Badge>
-                        </div>
-                        <p className="mt-1 text-slate-500">
-                          Slot: {formatDateTime(p.rescheduledSlot ?? p.requestedSlot)}
-                        </p>
-                        {p.meetingNotes ? (
-                          <p className="mt-1 rounded-lg bg-slate-50 p-2 text-slate-700">
-                            Notes: {p.meetingNotes}
-                          </p>
-                        ) : null}
-                      </div>
-                    ))
-                  )}
-                </CardContent>
-              </Card>
+                </div>
+                <Fact label="Blood group">{student.bloodGroup || 'Not saved'}</Fact>
+                <Fact label="Date of birth">{student.dateOfBirth ? formatDateShort(student.dateOfBirth) : 'Not saved'}</Fact>
+              </Panel>
+              <Panel title="Latest marks">
+                {progress.error ? <AlertBanner variant="error" message={getSafeErrorMessage(progress.error)} /> : null}
+                {progress.data && exams.length === 0 ? <p className="text-slate-600">No marks yet.</p> : null}
+                {exams.map((e) => (
+                  <div key={e.examId}>
+                    <div className="mb-1.5 flex items-start justify-between gap-3">
+                      <span>
+                        <strong className="font-semibold">{e.subjectName}</strong>
+                        <span className="block text-[13px] text-slate-600">{e.title}</span>
+                      </span>
+                      <span className="text-right whitespace-nowrap">
+                        {e.isDraft ? <Chip tone="amber" className="mr-2">Draft</Chip> : null}
+                        {e.isAbsent ? 'Absent' : `${e.marksObtained} of ${e.maxMarks}`}
+                      </span>
+                    </div>
+                    {e.isAbsent ? null : <Meter className="h-2" percent={e.percentage} warn={e.percentage < 40} label={`${Math.round(e.percentage)} percent`} />}
+                  </div>
+                ))}
+              </Panel>
             </div>
-          </div>
+            <div className="min-w-0 space-y-6">
+              <Panel
+                flush
+                title="Conduct"
+                action={
+                  <Link to={`/class-teacher/behavior?student=${student.id}`} className="inline-flex min-h-10 items-center gap-1 font-semibold text-brand-700 hover:underline">
+                    <Plus className="size-4" /> Add a rating
+                  </Link>
+                }
+              >
+                {ratings.data && given.length === 0 ? <EmptyLine>No ratings yet.</EmptyLine> : null}
+                {given.map((r) => (
+                  <div key={r.id} className="border-t border-hairline px-5 py-3 sm:px-6">
+                    <div className="flex items-center justify-between gap-3">
+                      <strong className="font-semibold">{plainLabel(r.category)}</strong>
+                      <Stars value={r.rating} />
+                    </div>
+                    <p className="text-slate-700">{r.remarks}</p>
+                    <p className="text-[13px] text-slate-600">{formatDateShort(r.createdAt)}</p>
+                  </div>
+                ))}
+              </Panel>
+              <Panel
+                flush
+                title="Parent meetings"
+                action={
+                  <Link to="/class-teacher/pta" className="inline-flex min-h-10 items-center font-semibold text-brand-700 hover:underline">
+                    Open meetings
+                  </Link>
+                }
+              >
+                {theirs.length === 0 ? <EmptyLine>No meetings asked for.</EmptyLine> : null}
+                {theirs.map((m) => (
+                  <div key={m.id} className="border-t border-hairline px-5 py-3 sm:px-6">
+                    <div className="flex items-center justify-between gap-3">
+                      <strong className="font-semibold">{slotLabel(m.rescheduledSlot ?? m.requestedSlot)}</strong>
+                      <Chip tone={MEETING_STATUS[m.status].tone}>{MEETING_STATUS[m.status].label}</Chip>
+                    </div>
+                    <p className="text-slate-700">{m.agenda}</p>
+                    {m.meetingNotes ? <p className="mt-1 rounded-lg bg-slate-100 px-3 py-2 text-slate-700">{m.meetingNotes}</p> : null}
+                  </div>
+                ))}
+              </Panel>
+            </div>
+          </Split>
         </>
-      )}
+      ) : null}
     </div>
   );
 }

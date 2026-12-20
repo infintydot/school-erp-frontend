@@ -13,6 +13,7 @@ import { useTenant } from '@/app/providers/TenantContext';
 import { useToast } from '@/app/providers/ToastContext';
 import { authService } from '@/features/auth/services/authService';
 import { loginSchema, type LoginInput } from '@/features/auth/schemas/authSchema';
+import { PlatformLogo } from '@/shared/components/PlatformLogo';
 import { applyApiErrorsToForm } from '@/shared/lib/validation';
 import { getDefaultRouteForRole } from '@/shared/types/auth';
 import { AlertBanner } from '@/shared/components/ui/AlertBanner';
@@ -92,46 +93,46 @@ export function LoginPage() {
   };
 
   return (
-    <main className="grid min-h-dvh grid-rows-[auto_auto_1fr] bg-white lg:grid-cols-[48%_1fr] lg:grid-rows-[auto_1fr] lg:p-5">
-      <div className="flex items-center justify-center lg:row-span-2 lg:border-r lg:border-hairline lg:px-6">
+    <main className="grid min-h-dvh grid-rows-[auto_auto_1fr] bg-white lg:grid-cols-[minmax(0,1fr)_56%] lg:grid-rows-[auto_1fr] lg:p-5">
+      <div className="flex items-center justify-center lg:col-start-2 lg:row-span-2 lg:row-start-1 lg:px-6">
         <img
           src="/login-campus-hd.webp"
           width={1536}
           height={1024}
           alt=""
           fetchPriority="high"
-          className="h-auto w-[min(90%,27svh)] lg:w-full lg:max-w-[736px]"
+          className="h-auto w-[min(90%,27svh)] brightness-[1.02] lg:w-full lg:max-w-[820px]"
         />
       </div>
-      <header className="row-start-1 flex items-center justify-between gap-4 px-5 py-5 sm:px-10 lg:col-start-2 lg:pr-6 lg:pl-12">
-          <div className="flex min-w-0 items-center gap-2.5 font-display text-base font-bold tracking-tight text-brand-900 sm:text-lg">
-            <img
-              src={(isSubdomainFixed && tenantInfo?.logoUrl) || '/pwa-icon.svg'}
-              alt=""
-              className="size-9 shrink-0 object-contain"
-            />
-            {isSubdomainFixed
-              ? tenantInfo?.name ?? tenantSlug ?? 'School Portal'
-              : import.meta.env.VITE_APP_NAME || 'Smart School ERP'}
+      <header className="row-start-1 flex items-center justify-between gap-4 px-5 py-5 sm:px-10 lg:col-start-1">
+          <div className="flex min-w-0 items-center gap-2.5 font-display text-base font-bold tracking-tight text-slate-900 sm:text-lg">
+            {isSubdomainFixed ? (
+              <>
+                <img src={tenantInfo?.logoUrl || '/pwa-icon.svg'} alt="" className="size-9 shrink-0 object-contain" />
+                {tenantInfo?.name ?? tenantSlug ?? 'School Portal'}
+              </>
+            ) : (
+              <PlatformLogo animated className="h-8 w-auto" />
+            )}
           </div>
 
             <a
               href="/docs"
               target="_blank"
               rel="noopener noreferrer"
-              className="inline-flex shrink-0 items-center gap-2 text-[13px] font-medium text-slate-600 hover:text-teal-700 hover:underline"
+              className="inline-flex shrink-0 items-center gap-2 text-[13px] font-medium text-slate-600 hover:text-brand-700 hover:underline"
             >
               <BookOpen className="h-3.5 w-3.5" />
               User guide
             </a>
       </header>
-      <div className="flex items-center justify-center px-6 py-8 sm:px-12 lg:pb-16">
+      <div className="flex items-center justify-center px-5 py-8 sm:px-10 lg:col-start-1 lg:justify-start lg:pb-16">
         <div className="w-full max-w-[410px]">
-          <h1 className="font-display text-[32px] leading-tight font-semibold tracking-[-0.045em] text-brand-900 sm:text-[38px]">
-            Welcome back
+          <h1 className="font-display text-[34px] leading-tight font-bold tracking-[-0.03em] text-slate-900 sm:text-[42px]">
+            Sign in
           </h1>
-          <p className="mt-2 text-sm text-slate-600">
-            Enter your school email and password to sign in.
+          <p className="mt-2 text-base text-slate-600">
+            Use the email and password from your school.
           </p>
 
           {!isSubdomainFixed && tenantInfo && (
@@ -241,7 +242,7 @@ export function LoginPage() {
                         ? '/join'
                         : `/join${(watchedSlug?.trim().toLowerCase() || tenantSlug) ? `?tenant=${encodeURIComponent(watchedSlug?.trim().toLowerCase() || tenantSlug || '')}` : ''}`
                     }
-                    className="font-semibold text-brand-700 hover:text-teal-800 hover:underline"
+                    className="font-semibold text-brand-700 hover:text-brand-800 hover:underline"
                   >
                     Join your school
                   </Link>

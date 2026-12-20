@@ -44,7 +44,19 @@ function buildUrl(
   return qs ? `${path}?${qs}` : path;
 }
 
+export interface Pagination {
+  page: number;
+  limit: number;
+  total: number;
+  totalPages: number;
+}
+
 export async function apiRequest<T>(path: string, options: ApiRequestOptions = {}): Promise<T> {
+  return (await apiRequestWithMeta<T>(path, options)).data;
+}
+
+/** Also returns what the server sends beside the data, such as the total number of rows. */
+export async function apiRequestWithMeta<T>(path: string, options: ApiRequestOptions = {}): Promise<{ data: T; meta?: { pagination?: Pagination } }> {
   const activeRole = runtimeContext.getActiveRole();
   if (activeRole && FEE_BLOCKED_ROLES.has(activeRole) && isFeeEndpoint(path)) {
     throw new ApiError({
@@ -118,12 +130,12 @@ export async function apiRequest<T>(path: string, options: ApiRequestOptions = {
   }
 
   if (parsedBody && typeof parsedBody === 'object' && 'success' in parsedBody) {
-    const envelope = parsedBody as { success: boolean; data?: T; error?: unknown };
+    const envelope = parsedBody as { success: boolean; data?: T; error?: unknown; meta?: { pagination?: Pagination } };
     if (!envelope.success) {
       throw parseErrorBody(parsedBody, response.status);
     }
-    return envelope.data as T;
+    return { data: envelope.data as T, meta: envelope.meta };
   }
 
-  return parsedBody as T;
+  return { data: parsedBody as T };
 }

@@ -1,8 +1,9 @@
-import { apiRequest } from '@/api/client';
+import { apiRequest, apiRequestWithMeta } from '@/api/client';
 import { API_ENDPOINTS } from '@/api/endpoints';
 import { ApiError } from '@/api/errors';
 import type {
   AdmitStudentInput,
+  EditStudentInput,
   AssignFeeLedgerInput,
   CreateAcademicYearInput,
   CreateAnnouncementInput,
@@ -51,7 +52,6 @@ import type {
   StudentDirectoryItem,
   SubjectItem,
   TeacherAssignmentItem,
-  TimetableSlotItem,
   TransportRouteItem,
 } from '../types/schoolAdminTypes';
 
@@ -66,16 +66,6 @@ function extractList<T>(raw: unknown, keys: string[]): T[] {
   return [];
 }
 
-const mockStudentKycByAdm = new Map<
-  string,
-  {
-    dateOfBirth?: string;
-    gender?: string;
-    aadhaarMasked?: string;
-    address?: string;
-    documentsChecklist?: string[];
-  }
->();
 
 function maskAadhaar(raw: string | undefined): string | undefined {
   if (!raw) return undefined;
@@ -230,36 +220,6 @@ export const schoolAdminService = {
     });
   },
 
-  async getClassTimetable(classId: string): Promise<TimetableSlotItem[]> {
-    const raw = await apiRequest<unknown>(API_ENDPOINTS.schoolAdmin.classTimetable(classId));
-    return extractList<TimetableSlotItem>(raw, ['slots', 'items']);
-  },
-
-  async replaceClassTimetable(
-    classId: string,
-    slots: Array<{
-      subjectId: string;
-      staffId: string;
-      dayOfWeek: number;
-      periodNumber: number;
-      startTime: string;
-      endTime: string;
-      roomNumber?: string | null;
-    }>,
-  ): Promise<TimetableSlotItem[]> {
-    const raw = await apiRequest<unknown>(API_ENDPOINTS.schoolAdmin.classTimetable(classId), {
-      method: 'PUT',
-      body: { slots },
-    });
-    return extractList<TimetableSlotItem>(raw, ['slots', 'items']);
-  },
-
-  async deleteTimetableSlot(classId: string, slotId: string): Promise<void> {
-    await apiRequest<unknown>(API_ENDPOINTS.schoolAdmin.classTimetableSlot(classId, slotId), {
-      method: 'DELETE',
-    });
-  },
-
   // --- School-Wide Exam Timetable ---
 
   async listSchoolExams(filters?: {
@@ -298,6 +258,13 @@ export const schoolAdminService = {
       method: 'POST',
       body: payload,
     });
+  },
+
+  async updateSchoolExam(
+    examId: string,
+    changes: Partial<Omit<SchoolExamItem, 'id' | 'academicYearId' | 'classId' | 'subjectId'>>,
+  ): Promise<void> {
+    await apiRequest<unknown>(API_ENDPOINTS.teachers.examDetail(examId), { method: 'PATCH', body: changes });
   },
 
   async deleteSchoolExam(examId: string): Promise<void> {
@@ -501,19 +468,37 @@ export const schoolAdminService = {
 
   // --- Students ---
 
+  /** One page of students, searched by the server. */
+  async listStudentsPage(query: {
+    page: number;
+    limit: number;
+    search?: string;
+    classId?: string;
+  }): Promise<{ items: StudentDirectoryItem[]; total: number; totalPages: number }> {
+    const { data, meta } = await apiRequestWithMeta<unknown>(API_ENDPOINTS.schoolAdmin.students, { query });
+    const items = extractList<StudentDirectoryItem>(data, ['students', 'items']);
+    const pagination = meta?.pagination;
+    return { items, total: pagination?.total ?? items.length, totalPages: pagination?.totalPages ?? 1 };
+  },
+
+  /** Every student this person may see. The server sends at most 100 at a time. */
   async listStudents(): Promise<StudentDirectoryItem[]> {
-    const raw = await apiRequest<unknown>(API_ENDPOINTS.schoolAdmin.students);
-    const list = extractList<StudentDirectoryItem>(raw, ['students', 'items']);
-    return list.map((s) => {
-      const kyc = mockStudentKycByAdm.get(s.admissionNumber);
-      return kyc ? { ...s, ...kyc } : s;
-    });
+    const limit = 100;
+    const first = await this.listStudentsPage({ page: 1, limit });
+    const all = [...first.items];
+    // A few pages at a time, to go easy on the server.
+    for (let page = 2; page <= first.totalPages; page += 4) {
+      const pages = Array.from({ length: Math.min(4, first.totalPages - page + 1) }, (_, i) => page + i);
+      const results = await Promise.all(pages.map((p) => this.listStudentsPage({ page: p, limit })));
+      all.push(...results.flatMap((r) => r.items));
+    }
+    return all;
   },
 
   async admitStudent(
-    payload: AdmitStudentInput & { documentsChecklist?: string[] },
+    payload: AdmitStudentInput,
   ): Promise<StudentDirectoryItem> {
-    const coreBody: Record<string, unknown> = {
+    const body: Record<string, unknown> = {
       admissionNumber: payload.admissionNumber,
       rollNumber: payload.rollNumber,
       fullName: payload.fullName,
@@ -524,58 +509,23 @@ export const schoolAdminService = {
       parentEmail: payload.parentEmail,
       createParentLogin: payload.createParentLogin,
     };
-    const extendedBody: Record<string, unknown> = { ...coreBody };
-    let hasExtraFields = false;
-
-    if (payload.dateOfBirth) {
-      extendedBody.dateOfBirth = payload.dateOfBirth;
-      hasExtraFields = true;
-    }
-    if (payload.gender) {
-      extendedBody.gender = payload.gender;
-      hasExtraFields = true;
-    }
-    if (payload.aadhaarNumber?.trim()) {
-      extendedBody.aadhaarNumber = payload.aadhaarNumber.replace(/\D/g, '');
-      hasExtraFields = true;
-    }
-    if (payload.address?.trim()) {
-      extendedBody.address = payload.address.trim();
-      hasExtraFields = true;
-    }
-    if (payload.studentEmail?.trim()) {
-      extendedBody.studentEmail = payload.studentEmail.trim();
-      hasExtraFields = true;
-    }
+    if (payload.dateOfBirth) body.dateOfBirth = payload.dateOfBirth;
+    if (payload.gender) body.gender = payload.gender;
+    if (payload.address?.trim()) body.address = payload.address.trim();
     if (payload.createStudentLogin) {
-      extendedBody.createStudentLogin = true;
-      hasExtraFields = true;
+      body.createStudentLogin = true;
+      if (payload.studentEmail?.trim()) body.studentEmail = payload.studentEmail.trim();
+      if (payload.studentPassword?.trim()) body.studentPassword = payload.studentPassword.trim();
     }
-    if (payload.studentPassword?.trim()) {
-      extendedBody.studentPassword = payload.studentPassword.trim();
-      hasExtraFields = true;
-    }
-    if (payload.parentPassword?.trim()) {
-      extendedBody.parentPassword = payload.parentPassword.trim();
-      hasExtraFields = true;
+    if (payload.createParentLogin && payload.parentPassword?.trim()) {
+      body.parentPassword = payload.parentPassword.trim();
     }
 
-    let raw: Record<string, unknown>;
-    try {
-      raw = await apiRequest<Record<string, unknown>>(API_ENDPOINTS.schoolAdmin.students, {
-        method: 'POST',
-        body: extendedBody,
-      });
-    } catch (err) {
-      if (hasExtraFields && err instanceof ApiError && err.status === 400) {
-        raw = await apiRequest<Record<string, unknown>>(API_ENDPOINTS.schoolAdmin.students, {
-          method: 'POST',
-          body: coreBody,
-        });
-      } else {
-        throw err;
-      }
-    }
+    // A refused field is shown to the admin. Retrying without it would lose what they typed.
+    const raw = await apiRequest<Record<string, unknown>>(API_ENDPOINTS.schoolAdmin.students, {
+      method: 'POST',
+      body,
+    });
     const studentObj = (
       raw.student && typeof raw.student === 'object' ? raw.student : raw
     ) as StudentDirectoryItem;
@@ -623,15 +573,13 @@ export const schoolAdminService = {
           }
         : undefined;
 
-    const kycMeta = {
-      dateOfBirth: payload.dateOfBirth || undefined,
-      gender: payload.gender,
-      aadhaarMasked: maskAadhaar(payload.aadhaarNumber),
-      address: payload.address?.trim() || undefined,
-      documentsChecklist: payload.documentsChecklist,
-    };
-    mockStudentKycByAdm.set(payload.admissionNumber, kycMeta);
-    return { ...studentObj, ...kycMeta, generatedCredentials };
+    return { ...studentObj, generatedCredentials };
+  },
+
+  /** Sends only what changed. An emptied field is saved as empty. */
+  async updateStudent(studentId: string, changes: Partial<EditStudentInput>): Promise<StudentDirectoryItem> {
+    const body = Object.fromEntries(Object.entries(changes).map(([key, value]) => [key, value === '' ? null : value]));
+    return apiRequest<StudentDirectoryItem>(API_ENDPOINTS.schoolAdmin.studentDetail(studentId), { method: 'PATCH', body });
   },
 
   async deleteStudent(studentId: string): Promise<void> {
@@ -1014,6 +962,7 @@ export const schoolAdminService = {
       grossMinorUnits: Number(raw.grossMinorUnits ?? grossMinorUnits),
       lopDeductionMinor: Number(raw.lopDeductionMinorUnits ?? raw.lopDeductionMinor ?? 0),
       pfDeductionMinor: Number(raw.pfDeductionMinorUnits ?? raw.pfDeductionMinor ?? 0),
+      otherDeductionsMinor: Number(raw.otherDeductionsMinorUnits ?? 0),
       netPayMinorUnits: Number(raw.netMinorUnits ?? raw.netPayMinorUnits ?? 0),
       status: (raw.status as PayrollRecord['status']) ?? 'finalized',
       payslipNumber: typeof raw.payslipNumber === 'string' ? raw.payslipNumber : undefined,
@@ -1034,6 +983,7 @@ export const schoolAdminService = {
       grossMinorUnits: Number(row.grossMinorUnits ?? 0),
       lopDeductionMinor: Number(row.lopDeductionMinorUnits ?? row.lopDeductionMinor ?? 0),
       pfDeductionMinor: Number(row.pfDeductionMinorUnits ?? row.pfDeductionMinor ?? 0),
+      otherDeductionsMinor: Number(row.otherDeductionsMinorUnits ?? 0),
       netPayMinorUnits: Number(row.netMinorUnits ?? row.netPayMinorUnits ?? 0),
       status: (row.status as PayrollRecord['status']) ?? 'finalized',
       payslipNumber: typeof row.payslipNumber === 'string' ? row.payslipNumber : undefined,
@@ -1203,8 +1153,6 @@ export const schoolAdminService = {
     const stops = stopNames.map((name, idx) => ({
       name,
       seq: idx + 1,
-      lat: 13.0067,
-      lng: 80.2573,
       etaMinutes: (idx + 1) * 10,
     }));
 

@@ -34,7 +34,7 @@ export function StudentSubmissionModal({
       open
       onOpenChange={(open) => !open && !isSending && onClose()}
       title={homework.title}
-      description={`${homework.subjectName} • Due ${formatDateShort(homework.dueDate)}`}
+      description={`${homework.subjectName}, due ${formatDateShort(homework.dueDate)}`}
       maxWidth="max-w-xl"
     >
       {submission.error ? (
@@ -65,10 +65,10 @@ function ReviewedWork({
   return (
     <div className="space-y-4">
       {submission.marksObtained !== null ? (
-        <p className="text-sm text-slate-600">
+        <p className="text-slate-600">
           Marks:{' '}
           <strong className="text-lg text-slate-900">
-            {submission.marksObtained} / {homework.maxMarks}
+            {submission.marksObtained} of {homework.maxMarks}
           </strong>
         </p>
       ) : null}
@@ -130,7 +130,7 @@ function SubmissionForm({
         keepFileIds: keptFiles.map((file) => file.id),
         baseAttemptNumber: current?.attemptNumber ?? 0,
       });
-      toast({ title: 'Homework submitted', description: homework.title, variant: 'success' });
+      toast({ title: 'Homework handed in', description: homework.title, variant: 'success' });
       onDone();
     } catch (err) {
       setError(getSafeErrorMessage(err));
@@ -150,7 +150,7 @@ function SubmissionForm({
       {isReturned && current.teacherFeedback ? (
         <FeedbackNote status="returned" text={current.teacherFeedback} />
       ) : null}
-      <p className="text-sm break-words whitespace-pre-wrap text-slate-700">
+      <p className="rounded-xl bg-slate-100 px-4 py-3 break-words whitespace-pre-wrap text-slate-900">
         {homework.description}
       </p>
       {willBeLate ? (
@@ -158,8 +158,8 @@ function SubmissionForm({
           variant="warning"
           message={
             current
-              ? 'The due date has passed. If you change your work now, it will be marked Late.'
-              : 'The due date has passed. Your work will be marked Late.'
+              ? 'The due date has passed. If you change your work now, your teacher sees it as late.'
+              : 'The due date has passed. Your teacher sees this work as late.'
           }
         />
       ) : null}
@@ -177,8 +177,8 @@ function SubmissionForm({
       </FieldWrapper>
 
       <div className="space-y-2">
-        <p className="text-[13px] font-medium text-slate-700">
-          Files ({fileCount} of {MAX_FILES})
+        <p className="text-[13px] font-semibold">
+          Your pages ({fileCount} of {MAX_FILES})
         </p>
         {keptFiles.map((file) => (
           <FileRow
@@ -199,7 +199,7 @@ function SubmissionForm({
           />
         ))}
         {fileCount < MAX_FILES ? (
-          <label className="flex min-h-11 cursor-pointer items-center justify-center gap-2 rounded-lg border border-dashed border-brand-700/50 bg-white px-3 text-xs font-semibold text-brand-700 focus-within:ring-2 focus-within:ring-brand-700/30 hover:bg-brand-50">
+          <label className="flex min-h-20 cursor-pointer items-center justify-center gap-2 rounded-xl border-2 border-dashed border-slate-400 bg-slate-50 px-3 text-sm font-semibold text-brand-700 focus-within:ring-2 focus-within:ring-brand-700/30 hover:bg-brand-50">
             <Paperclip className="h-4 w-4" /> Add photos or PDF
             <input
               type="file"
@@ -214,13 +214,13 @@ function SubmissionForm({
             />
           </label>
         ) : null}
-        <p className="text-[11px] text-slate-500">PDF, JPG, PNG or WEBP, up to 10 MB each.</p>
+        <p className="text-[13px] text-slate-600">PDF, JPG, PNG or WEBP, up to 10 MB each.</p>
       </div>
 
       {error ? <AlertBanner variant="error" message={error} /> : null}
       <Button type="submit" size="lg" className="w-full" isLoading={submit.isPending}>
         <Send className="h-4 w-4" />
-        {submit.isPending ? 'Sending...' : current ? 'Send new version' : 'Submit homework'}
+        {submit.isPending ? 'Sending...' : current ? 'Send again' : fileCount > 0 ? `Hand in ${fileCount} ${fileCount === 1 ? 'page' : 'pages'}` : 'Hand in'}
       </Button>
       {current ? (
         <PreviousAttempts
@@ -244,12 +244,11 @@ function FileRow({
   onRemove: () => void;
 }) {
   return (
-    <div className="flex items-center gap-2 rounded-lg border border-slate-200 py-1 pr-1 pl-3 text-xs">
+    <div className="flex items-center gap-2 rounded-[10px] border border-slate-300 py-1 pr-1 pl-3 text-sm">
       <span className="min-w-0 flex-1 truncate font-medium text-slate-700">{name}</span>
       <span className="shrink-0 text-slate-500">{formatFileSize(size)}</span>
       <Button
         type="button"
-        size="sm"
         variant="ghost"
         disabled={disabled}
         aria-label={`Remove ${name}`}

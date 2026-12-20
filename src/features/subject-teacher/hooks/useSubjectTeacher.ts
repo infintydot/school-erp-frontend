@@ -1,7 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { subjectTeacherService } from '../services/subjectTeacherService';
 import type {
-  AiQuestionPaperInput,
   CreateExamInput,
   ExamSectionInput,
   SaveMarksInput,
@@ -16,7 +15,6 @@ export const subjectTeacherKeys = {
   syllabus: (classId?: string, subjectId?: string) =>
     ['subject-teacher', 'syllabus', classId ?? 'none', subjectId ?? 'none'] as const,
   syllabusRoot: ['subject-teacher', 'syllabus'] as const,
-  questionBank: ['subject-teacher', 'question-bank'] as const,
 };
 
 export function useCreatedExams() {
@@ -40,13 +38,6 @@ export function useSyllabusList(classId: string | null, subjectId: string | null
     queryKey: subjectTeacherKeys.syllabus(classId ?? undefined, subjectId ?? undefined),
     queryFn: () => subjectTeacherService.listSyllabus(classId!, subjectId!),
     enabled: Boolean(classId && subjectId),
-  });
-}
-
-export function useQuestionBank() {
-  return useQuery({
-    queryKey: subjectTeacherKeys.questionBank,
-    queryFn: () => subjectTeacherService.listQuestionBank(),
   });
 }
 
@@ -133,14 +124,6 @@ export function useDeleteSyllabusChapter() {
   return useMutation({
     mutationFn: (id: string) => subjectTeacherService.deleteSyllabusChapter(id),
     onSuccess: () => void qc.invalidateQueries({ queryKey: subjectTeacherKeys.syllabusRoot }),
-  });
-}
-
-export function useGenerateQuestionPaper() {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: (p: AiQuestionPaperInput) => subjectTeacherService.generateQuestionPaper(p),
-    onSuccess: () => void qc.invalidateQueries({ queryKey: subjectTeacherKeys.questionBank }),
   });
 }
 

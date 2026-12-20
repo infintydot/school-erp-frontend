@@ -66,7 +66,7 @@ export function GiveHomeworkModal({
       });
       toast({
         title: 'Homework given',
-        description: `${values.title} is now visible to Grade ${gradeName}-${section}.`,
+        description: `${gradeName}-${section} can see it now.`,
         variant: 'success',
       });
       onClose();
@@ -76,15 +76,15 @@ export function GiveHomeworkModal({
   };
 
   return (
-    <Modal open onOpenChange={(open) => !open && !create.isPending && onClose()} title="Give Homework">
+    <Modal open onOpenChange={(open) => !open && !create.isPending && onClose()} title="Give homework">
       <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4" noValidate>
         {formError ? <AlertBanner variant="error" message={formError} /> : null}
         <FieldWrapper label="Class and subject" htmlFor="hw-target" required error={errors.target?.message}>
           <SelectInput id="hw-target" hasError={Boolean(errors.target)} {...form.register('target')}>
-            <option value="">Select class and subject</option>
+            <option value="">Choose class and subject</option>
             {targets.map((target, index) => (
               <option key={`${target.classId}-${target.subjectId}`} value={String(index)}>
-                Grade {target.gradeName}-{target.section} • {target.subjectName}
+                {target.gradeName}-{target.section} {target.subjectName}
               </option>
             ))}
           </SelectInput>
@@ -123,9 +123,9 @@ export function GiveHomeworkModal({
             />
           </FieldWrapper>
           <FieldWrapper
-            label="Maximum marks"
+            label="Marks"
             htmlFor="hw-marks"
-            hint="Leave empty for feedback only"
+            hint="Leave empty to give feedback only."
             error={errors.maxMarks?.message}
           >
             <Input
@@ -138,7 +138,7 @@ export function GiveHomeworkModal({
           </FieldWrapper>
         </div>
         <Button type="submit" size="lg" className="w-full" isLoading={create.isPending}>
-          <Send className="h-4 w-4" /> Give Homework
+          <Send className="h-4 w-4" /> Give homework
         </Button>
       </form>
     </Modal>

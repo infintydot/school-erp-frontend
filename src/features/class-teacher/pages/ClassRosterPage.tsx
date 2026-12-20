@@ -1,205 +1,165 @@
 import { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
-import {
-  ArrowLeftRight,
-  CalendarClock,
-  ClipboardCheck,
-  Link2,
-  MessageSquare,
-  ShieldCheck,
-  Users,
-} from 'lucide-react';
-import { useAuth } from '@/app/providers/AuthContext';
+import { CalendarCheck2, ChevronLeft, ChevronRight, UserRoundCheck } from 'lucide-react';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { getSafeErrorMessage } from '@/api/errors';
+import { useAuth } from '@/app/providers/AuthContext';
 import { OnboardingHubPanel } from '@/features/onboarding/components/OnboardingHubPanel';
 import { useOnboardingRequests } from '@/features/onboarding/hooks/useOnboarding';
 import { useClasses, useStudentsList } from '@/features/school-admin/hooks/useSchoolAdmin';
 import { AnnouncementsFeedCard } from '@/shared/components/AnnouncementsFeedCard';
 import { AlertBanner } from '@/shared/components/ui/AlertBanner';
-import { Badge } from '@/shared/components/ui/Badge';
 import { Button } from '@/shared/components/ui/Button';
-import { Card, CardContent, CardHeader } from '@/shared/components/ui/Card';
 import { PageHeader, SkeletonBlock } from '@/shared/components/ui/DataDisplay';
-import { Input, SelectInput } from '@/shared/components/ui/FormControls';
-import { TabsContent, TabsList, TabsRoot, TabsTrigger } from '@/shared/components/ui/Primitives';
+import { Input } from '@/shared/components/ui/FormControls';
+import { Avatar, Chip, EmptyLine, Note, Panel, Split } from '@/shared/components/ui/Kit';
+import { classLabel, dayLabel, plural } from '@/shared/lib/labels';
+import { useAttendanceSheet } from '@/shared/lib/teaching';
+import { useTeacherPtaList } from '../hooks/useClassTeacher';
 
 export function ClassRosterPage() {
   const { user, switchActiveRole } = useAuth();
   const navigate = useNavigate();
-  const students = useStudentsList();
+  const [searchParams, setSearchParams] = useSearchParams();
   const classes = useClasses();
-  const pendingStudentRequests = useOnboardingRequests({
-    status: 'pending',
-    targetType: 'student',
-  });
+  const mine = (classes.data ?? []).find((c) => c.id === user?.assignedClassId || (user?.staffId && c.classTeacherStaffId === user.staffId));
+  const classId = mine?.id ?? user?.assignedClassId ?? null;
+  const name = mine ? classLabel(mine) : (user?.assignedClassName ?? null);
 
-  const [selectedClassId, setSelectedClassId] = useState<string | null>(null);
-  const [search, setSearch] = useState('');
-
-  const canSwitchToSubject = user?.effectiveRoles.includes('SUBJECT_TEACHER');
-
-  const assignedClassObj = (classes.data ?? []).find(
-    (c) =>
-      (user?.assignedClassId && c.id === user.assignedClassId) ||
-      (user?.staffId && c.classTeacherStaffId === user.staffId),
-  );
-  const effectiveClassId =
-    selectedClassId !== null ? selectedClassId : (assignedClassObj?.id ?? user?.assignedClassId ?? '');
-  const assignedClassLabel = assignedClassObj
-    ? `Grade ${assignedClassObj.gradeName} — Section ${assignedClassObj.section}`
-    : user?.assignedClassName ?? null;
-
-  const filtered = (students.data ?? []).filter((s) => {
-    if (effectiveClassId && s.classId !== effectiveClassId) return false;
-    if (search.trim()) {
-      const q = search.toLowerCase();
-      return (
-        s.fullName.toLowerCase().includes(q) ||
-        s.rollNumber.toLowerCase().includes(q) ||
-        s.admissionNumber.toLowerCase().includes(q)
-      );
-    }
-    return true;
-  });
+  if (searchParams.get('view') === 'requests') {
+    return (
+      <div className="space-y-4">
+        <button type="button" onClick={() => setSearchParams({}, { replace: true })} className="inline-flex min-h-10 cursor-pointer items-center gap-1 text-sm font-semibold text-brand-700 hover:underline">
+          <ChevronLeft className="size-4" /> My class
+        </button>
+        <PageHeader title="Join requests" />
+        <OnboardingHubPanel mode="class-teacher" />
+      </div>
+    );
+  }
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
       <PageHeader
-        eyebrow="Classroom Workspace"
-        title={assignedClassLabel ? `Class Roster — ${assignedClassLabel}` : 'Class Roster'}
-        subtitle="Student profiles, guardian contacts, and onboarding approvals for your assigned class."
-        badge={
-          <Badge tone={assignedClassLabel ? 'emerald' : 'amber'}>
-            <ShieldCheck className="h-3 w-3" />{' '}
-            {assignedClassLabel ? `Class In-Charge: ${assignedClassLabel}` : 'No Class Assigned Yet'}
-          </Badge>
-        }
+        title={name ? `Class ${name}` : 'My class'}
         actions={
-          <div className="flex flex-wrap gap-2">
-            <Button variant="outline" onClick={() => navigate('/class-teacher/attendance')}>
-              <ClipboardCheck className="h-4 w-4" />
-              Attendance
+          user?.effectiveRoles.includes('SUBJECT_TEACHER') ? (
+            <Button
+              size="lg"
+              variant="outline"
+              onClick={() => {
+                switchActiveRole('SUBJECT_TEACHER');
+                navigate('/subject-teacher');
+              }}
+            >
+              My subject classes
             </Button>
-            <Button variant="outline" onClick={() => navigate('/class-teacher/timetable')}>
-              <CalendarClock className="h-4 w-4" />
-              Timetable
-            </Button>
-            <Button variant="outline" onClick={() => navigate('/class-teacher/broadcasts')}>
-              <MessageSquare className="h-4 w-4" />
-              Broadcast
-            </Button>
-            {canSwitchToSubject ? (
-              <Button
-                variant="secondary"
-                onClick={() => {
-                  switchActiveRole('SUBJECT_TEACHER');
-                  navigate('/subject-teacher');
-                }}
-              >
-                <ArrowLeftRight className="h-4 w-4" />
-                Switch to Subject Mode
-              </Button>
-            ) : null}
-          </div>
+          ) : undefined
         }
       />
-
-      {students.error ? (
-        <AlertBanner variant="error" message={getSafeErrorMessage(students.error)} />
-      ) : null}
-
-      {!classes.isLoading && !assignedClassLabel ? (
-        <AlertBanner
-          variant="warning"
-          title="No Class Assigned to Your Account Yet"
-          message="Your School Admin or Academic Coordinator assigns each Class Teacher to a class section (Academics → Classes or Directory → Teacher Mapping). Once assigned, your Grade & Section number will appear here automatically."
-        />
-      ) : null}
-
-      <TabsRoot defaultValue="roster" className="space-y-4">
-        <TabsList>
-          <TabsTrigger value="roster">
-            <Users className="h-3.5 w-3.5" /> Class Student Roster ({filtered.length})
-          </TabsTrigger>
-          <TabsTrigger value="onboarding">
-            <Link2 className="h-3.5 w-3.5" /> Self-Join Invites &amp; Approvals ({pendingStudentRequests.data?.length ?? 0})
-          </TabsTrigger>
-        </TabsList>
-
-        <TabsContent value="roster">
-          <Card>
-            <CardHeader
-              title={`Class Student Roster (${filtered.length})`}
-              action={
-                <div className="flex flex-wrap gap-2">
-                  <SelectInput
-                    value={effectiveClassId}
-                    onChange={(e) => setSelectedClassId(e.target.value)}
-                    className="w-40"
-                  >
-                    <option value="">All Classes</option>
-                    {(classes.data ?? []).map((c) => (
-                      <option key={c.id} value={c.id}>
-                        Grade {c.gradeName}-{c.section}
-                      </option>
-                    ))}
-                  </SelectInput>
-                  <Input
-                    value={search}
-                    onChange={(e) => setSearch(e.target.value)}
-                    placeholder="Search roll or name..."
-                    className="w-48"
-                  />
-                </div>
-              }
-            />
-            <CardContent className="p-0">
-              {students.isLoading ? (
-                <div className="p-5"><SkeletonBlock className="h-24" /></div>
-              ) : filtered.length === 0 ? (
-                <div className="flex flex-col items-center gap-2 p-8 text-center text-sm text-slate-500">
-                  <Users className="h-6 w-6 text-slate-400" />
-                  No students match your filter.
-                </div>
-              ) : (
-                <div className="grid gap-3 p-5 sm:grid-cols-2 lg:grid-cols-3">
-                  {filtered.map((s) => (
-                    <button
-                      key={s.id}
-                      type="button"
-                      onClick={() => navigate(`/class-teacher/my-class/${s.id}`)}
-                      className="rounded-xl border border-slate-200/80 bg-slate-50/40 p-4 text-left transition hover:border-teal-300 hover:bg-teal-50/30 cursor-pointer"
-                    >
-                      <div className="flex items-start justify-between gap-2">
-                        <div>
-                          <p className="text-sm font-bold text-slate-900">{s.fullName}</p>
-                          <p className="font-mono text-xs text-slate-500">
-                            Roll {s.rollNumber} • {s.admissionNumber}
-                          </p>
-                        </div>
-                        <Badge tone="rose">{s.bloodGroup ?? 'N/A'}</Badge>
-                      </div>
-                      <div className="mt-3 flex items-center justify-between border-t border-slate-200/60 pt-2 text-xs text-slate-600">
-                        <div>
-                          <p>Parent: {s.parentName ?? '—'}</p>
-                          <p>Contact: {s.parentPhone ?? '—'}</p>
-                        </div>
-                        <span className="font-semibold text-teal-700">Profile →</span>
-                      </div>
-                    </button>
-                  ))}
-                </div>
-              )}
-            </CardContent>
-          </Card>
-        </TabsContent>
-
-        <TabsContent value="onboarding">
-          <OnboardingHubPanel mode="class-teacher" />
-        </TabsContent>
-      </TabsRoot>
-
-      <AnnouncementsFeedCard limit={4} />
+      {!classes.isLoading && !classId ? <Note tone="amber">You are not the class teacher of a class yet. The school office can set this under Students &amp; staff.</Note> : null}
+      <Split className="lg:grid-cols-[minmax(0,1.4fr)_minmax(320px,1fr)]">
+        {classId ? <Students classId={classId} /> : <AnnouncementsFeedCard limit={4} />}
+        <div className="min-w-0 space-y-6 max-lg:order-first">
+          {classId ? <Today classId={classId} /> : null}
+          <Waiting onRequests={() => setSearchParams({ view: 'requests' })} />
+          {classId ? <AnnouncementsFeedCard limit={3} /> : null}
+        </div>
+      </Split>
     </div>
+  );
+}
+
+function Today({ classId }: { classId: string }) {
+  const sheet = useAttendanceSheet(classId, undefined);
+  if (sheet.isLoading) return <SkeletonBlock className="h-36 rounded-[18px]" />;
+  if (!sheet.data) return null;
+  const { students, marked, date } = sheet.data;
+  const away = students.filter((s) => s.status === 'absent' || s.status === 'excused');
+  return (
+    <section className="space-y-3.5 rounded-[18px] bg-highlight p-5 text-white">
+      <div className="flex items-center justify-between gap-3">
+        <div>
+          <p className="font-display text-[28px] leading-tight font-bold">{marked ? `${students.length - away.length} of ${students.length}` : 'Not taken yet'}</p>
+          <p className="text-highlight-soft">{marked ? 'are at school today' : `Register for ${dayLabel(date, { weekday: 'long', day: 'numeric', month: 'long' })}`}</p>
+        </div>
+        <Link to="/class-teacher/attendance" className="inline-flex h-11 shrink-0 items-center rounded-[10px] bg-white px-4 font-semibold text-highlight">
+          Register
+        </Link>
+      </div>
+      {marked ? <p className="border-t border-white/30 pt-3">{away.length === 0 ? 'No one is away.' : `Away: ${away.map((s) => s.fullName).join(', ')}`}</p> : null}
+    </section>
+  );
+}
+
+function Waiting({ onRequests }: { onRequests: () => void }) {
+  const meetings = useTeacherPtaList();
+  const requests = useOnboardingRequests({ status: 'pending', targetType: 'student' });
+  const asked = (meetings.data ?? []).filter((m) => m.status === 'pending');
+  const joining = requests.data ?? [];
+  const row = 'flex min-h-[62px] w-full cursor-pointer items-center gap-3 border-t border-hairline px-5 text-left first:border-0 hover:bg-slate-50 sm:px-6';
+  return (
+    <Panel flush>
+      <Link to="/class-teacher/pta" className={row}>
+        <CalendarCheck2 className="size-[22px] shrink-0 text-brand-600" />
+        <span className="min-w-0 flex-1">
+          <strong className="block font-semibold">{asked.length > 0 ? plural(asked.length, 'meeting request') : 'Parent meetings'}</strong>
+          <span className="block truncate text-slate-600">{asked.length > 0 ? asked.map((m) => m.parentName).join(', ') : 'No new requests'}</span>
+        </span>
+        <ChevronRight className="size-5 shrink-0 text-slate-600" />
+      </Link>
+      <button type="button" onClick={onRequests} className={row}>
+        <UserRoundCheck className="size-[22px] shrink-0 text-brand-600" />
+        <span className="min-w-0 flex-1">
+          <strong className="block font-semibold">{joining.length > 0 ? `${plural(joining.length, 'student')} asked to join` : 'Join requests and links'}</strong>
+          <span className="block truncate text-slate-600">{joining.length > 0 ? joining.map((r) => r.applicantName).join(', ') : 'Share a link with new families'}</span>
+        </span>
+        <ChevronRight className="size-5 shrink-0 text-slate-600" />
+      </button>
+    </Panel>
+  );
+}
+
+function Students({ classId }: { classId: string }) {
+  const students = useStudentsList();
+  const sheet = useAttendanceSheet(classId, undefined);
+  const [search, setSearch] = useState('');
+  const today = new Map((sheet.data?.students ?? []).map((s) => [s.studentId, s.status]));
+  const text = search.trim().toLowerCase();
+  const mine = (students.data ?? []).filter((s) => s.classId === classId && (s.status ?? 'active') === 'active');
+  const shown = mine
+    .filter((s) => `${s.fullName} ${s.rollNumber ?? ''} ${s.admissionNumber}`.toLowerCase().includes(text))
+    .sort((a, b) => (a.rollNumber ?? '').localeCompare(b.rollNumber ?? '', undefined, { numeric: true }) || a.fullName.localeCompare(b.fullName));
+  return (
+    <Panel
+      flush
+      title={students.data ? plural(mine.length, 'student') : 'Students'}
+      action={<Input type="search" aria-label="Find a student" placeholder="Find a student" className="w-52" value={search} onChange={(e) => setSearch(e.target.value)} />}
+    >
+      {students.error ? (
+        <div className="p-5">
+          <AlertBanner variant="error" message={getSafeErrorMessage(students.error)} />
+        </div>
+      ) : null}
+      {students.isLoading ? <SkeletonBlock className="m-5 h-72" /> : null}
+      {students.data && shown.length === 0 ? <EmptyLine>{text ? 'No student matches this search.' : 'No students in this class yet.'}</EmptyLine> : null}
+      <ul>
+        {shown.map((s) => {
+          const status = today.get(s.id);
+          return (
+            <li key={s.id} className="border-t border-hairline">
+              <Link to={`/class-teacher/my-class/${s.id}`} className="flex min-h-[62px] items-center gap-3 px-5 hover:bg-slate-50 sm:px-6">
+                <Avatar name={s.fullName} className="bg-brand-50 text-brand-700" />
+                <span className="min-w-0 flex-1">
+                  <strong className="block font-semibold">{s.fullName}</strong>
+                  <span className="text-slate-600">{s.rollNumber ? `Roll ${s.rollNumber}` : s.admissionNumber}</span>
+                </span>
+                {status === 'absent' ? <Chip tone="alert">Absent</Chip> : status === 'late' ? <Chip tone="amber">Late</Chip> : status === 'excused' ? <Chip tone="dark">Excused</Chip> : null}
+                <ChevronRight className="size-5 shrink-0 text-slate-600" />
+              </Link>
+            </li>
+          );
+        })}
+      </ul>
+    </Panel>
   );
 }

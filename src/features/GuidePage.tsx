@@ -1,50 +1,66 @@
 import { useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { ArrowLeft, ArrowRight, BookOpen, ChevronRight, Menu, Search, X } from 'lucide-react';
+import { ChevronRight, Menu, Search, X } from 'lucide-react';
 import { ROLE_NAV_MAP } from '@/shared/layouts/navigation';
 import { topics } from './guideContent';
 
 const names = {
-  PARENT: 'Parent', STUDENT: 'Student', CLASS_TEACHER: 'Class Teacher',
-  SUBJECT_TEACHER: 'Subject Teacher', SCHOOL_ADMIN: 'School Admin',
-  SUB_ADMIN: 'Sub-Admin', HR: 'Human Resources (HR)', ACCOUNTS_STAFF: 'Accounts Staff',
-  ACADEMIC_COORDINATOR: 'Academic Coordinator', EXAM_COORDINATOR: 'Exam Coordinator',
-  VAN_DRIVER: 'Van Driver',
-  SUPER_ADMIN: 'Platform Owner',
+  PARENT: 'Parents',
+  STUDENT: 'Students',
+  CLASS_TEACHER: 'Class teachers',
+  SUBJECT_TEACHER: 'Subject teachers',
+  SCHOOL_ADMIN: 'School admin',
+  SUB_ADMIN: 'Sub admin',
+  HR: 'HR',
+  ACCOUNTS_STAFF: 'Accounts',
+  ACADEMIC_COORDINATOR: 'Academic coordinator',
+  EXAM_COORDINATOR: 'Exam coordinator',
+  VAN_DRIVER: 'Bus drivers',
+  SUPER_ADMIN: 'Platform owner',
 } satisfies Record<keyof typeof ROLE_NAV_MAP, string>;
 
 type Entry = { label: string; to: string };
 const groups = [
-  { id: 'start', name: 'Getting started', items: [
-    { label: 'Sign in', to: '/login' }, { label: 'Join a school', to: '/join' },
-    { label: 'Profile & Permissions', to: '/profile' }, { label: 'Settings', to: '/settings' },
-  ] as Entry[] },
-  ...(Object.keys(names) as (keyof typeof names)[]).map(role => {
-    const items: Entry[] = [...ROLE_NAV_MAP[role]];
-    if (role === 'CLASS_TEACHER') items.splice(1, 0, { label: 'My Class & Student Profiles', to: '/class-teacher/my-class' });
-    if (role === 'SCHOOL_ADMIN') items.splice(4, 0, { label: 'Invitations, Approvals & CSV Import', to: '/invites' });
-    return { id: role.toLowerCase(), name: names[role], items };
-  }),
+  {
+    id: 'start',
+    name: 'Start here',
+    items: [
+      { label: 'Sign in', to: '/login' },
+      { label: 'Join your school', to: '/join' },
+      { label: 'Settings', to: '/settings' },
+    ] as Entry[],
+  },
+  ...(Object.keys(names) as (keyof typeof names)[])
+    .map((role) => {
+      const items: Entry[] = [...ROLE_NAV_MAP[role]];
+      if (role === 'CLASS_TEACHER') items.splice(1, 0, { label: 'A student’s page', to: '/class-teacher/my-class' });
+      if (role === 'SCHOOL_ADMIN') items.splice(6, 0, { label: 'Join links and importing lists', to: '/invites' });
+      return { id: role.toLowerCase(), name: names[role], items };
+    })
+    .filter((g) => g.items.length > 0),
 ];
 
 export default function GuidePage() {
   const [params] = useSearchParams();
   const [query, setQuery] = useState('');
   const [menu, setMenu] = useState(false);
-  const group = groups.find(g => g.id === params.get('role'));
-  const index = group?.items.findIndex(item => item.to === params.get('topic')) ?? -1;
+  const group = groups.find((g) => g.id === params.get('role'));
+  const index = group?.items.findIndex((item) => item.to === params.get('topic')) ?? -1;
   const article = group?.items[index];
-  const sections = article ? topics[article.to] ?? [] : [];
-  const previousItem = group?.items[index - 1];
-  const nextItem = group?.items[index + 1];
-  const title = article?.label ?? group?.name ?? 'School ERP documentation';
+  const sections = article ? (topics[article.to] ?? []) : [];
+  const seeAlso = [group?.items[index - 1], group?.items[index + 1]].filter((item) => article && item !== undefined);
+  const title = article?.label ?? group?.name ?? 'How can we help?';
   const words = query.trim().toLowerCase().split(/\s+/);
-  const matches = groups.map(g => ({
-    ...g, items: g.items.filter(item => {
-      const text = [g.name, item.label, ...(topics[item.to] ?? []).flat()].join(' ').toLowerCase();
-      return words.every(word => text.includes(word));
-    }),
-  })).filter(g => g.items.length);
+  const matches = groups
+    .map((g) => ({
+      ...g,
+      items: g.items.filter((item) => {
+        const text = [g.name, item.label, ...(topics[item.to] ?? []).flat()].join(' ').toLowerCase();
+        return words.every((word) => text.includes(word));
+      }),
+    }))
+    .filter((g) => g.items.length);
+
   function url(role?: string, item?: Entry) {
     const next = new URLSearchParams(params);
     next.delete('role');
@@ -61,38 +77,69 @@ export default function GuidePage() {
     const previous = document.title;
     document.title = title + ' | User guide';
     window.scrollTo(0, 0);
-    return () => { document.title = previous; };
+    return () => {
+      document.title = previous;
+    };
   }, [title, group]);
 
   return (
-    <div className="min-h-screen bg-white text-slate-900">
-      <header className="sticky top-0 z-30 flex h-16 items-center gap-3 border-b border-slate-200 bg-white px-4 lg:px-8">
-        <button className="p-1 lg:hidden" aria-label="Toggle topics" aria-expanded={menu} onClick={() => setMenu(!menu)}>
-          {menu ? <X /> : <Menu />}
+    <div className="min-h-dvh bg-white text-base leading-relaxed text-slate-900">
+      <header className="sticky top-0 z-30 flex h-[76px] items-center gap-3 border-b border-hairline bg-white px-4 sm:px-8">
+        <button type="button" className="grid size-11 cursor-pointer place-items-center lg:hidden" aria-label={menu ? 'Close the list of topics' : 'Open the list of topics'} aria-expanded={menu} onClick={() => setMenu(!menu)}>
+          {menu ? <X className="size-5" /> : <Menu className="size-5" />}
         </button>
-        <Link to={url()} onClick={close} className="flex items-center gap-2 font-semibold">
-          <BookOpen className="text-teal-700" /> School ERP <span className="font-normal text-slate-500">Docs</span>
+        <Link to={url()} onClick={close} className="font-display text-xl font-bold whitespace-nowrap">
+          User guide
         </Link>
-        <Link to="/" className="ml-auto flex items-center gap-1 text-sm font-medium text-teal-800">Portal <ArrowRight size={16} /></Link>
+        <label className="relative ml-auto hidden w-full max-w-[420px] sm:block">
+          <Search className="pointer-events-none absolute top-3 left-3.5 size-5 text-slate-600" />
+          <input
+            type="search"
+            aria-label="Search the guide"
+            placeholder="Search the guide"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            className="h-11 w-full rounded-[10px] border border-slate-300 pr-3 pl-10 text-sm"
+          />
+        </label>
+        <Link to="/" className="inline-flex h-11 shrink-0 items-center rounded-[10px] border border-slate-300 px-4 text-sm font-semibold text-brand-700 hover:bg-slate-50 max-sm:ml-auto">
+          Back to the app
+        </Link>
       </header>
-      <div className="mx-auto max-w-[1500px] lg:flex">
-        <aside className={(menu ? 'fixed inset-x-0 top-16 z-20 ' : 'hidden ') + 'h-[calc(100dvh-4rem)] overflow-y-auto border-r border-slate-200 bg-white px-5 pb-10 lg:sticky lg:top-16 lg:block lg:w-72 lg:shrink-0'}>
-          <label className="sticky top-0 block bg-white py-5">
-            <Search size={16} className="absolute left-3 top-8 text-slate-500" />
-            <input type="search" aria-label="Search documentation" placeholder="Search documentation" value={query} onChange={e => setQuery(e.target.value)}
-              className="h-10 w-full rounded-lg border border-slate-200 bg-slate-50 pl-9 pr-2 text-sm focus:outline-teal-600" />
+      <div className="lg:flex">
+        <aside
+          className={
+            (menu || query ? 'max-lg:fixed max-lg:inset-x-0 max-lg:top-[76px] max-lg:z-20 ' : 'max-lg:hidden ') +
+            'h-[calc(100dvh-76px)] shrink-0 overflow-y-auto border-r border-hairline bg-white px-5 py-5 text-sm lg:sticky lg:top-[76px] lg:w-[262px]'
+          }
+        >
+          <label className="relative mb-4 block sm:hidden">
+            <Search className="pointer-events-none absolute top-3 left-3.5 size-5 text-slate-600" />
+            <input
+              type="search"
+              aria-label="Search the guide"
+              placeholder="Search the guide"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              className="h-11 w-full rounded-[10px] border border-slate-300 pr-3 pl-10 text-base"
+            />
           </label>
-          <nav aria-label="Documentation" className="text-sm">
-            {!matches.length && <p>No matches. Try a role or feature name.</p>}
-            {matches.map(g => (
+          <nav aria-label="Topics">
+            {!matches.length ? <p className="px-3 text-slate-600">Nothing matches. Try another word.</p> : null}
+            {matches.map((g) => (
               <details key={g.id} open={!!query || (group?.id ?? 'start') === g.id} className="group mb-1">
-                <summary className="flex cursor-pointer list-none items-center justify-between py-2 font-semibold">
-                  {g.name}<ChevronRight size={15} className="group-open:rotate-90" />
+                <summary className="flex min-h-10 cursor-pointer list-none items-center justify-between px-3 text-slate-600 [&::-webkit-details-marker]:hidden">
+                  {g.name}
+                  <ChevronRight className="size-4 group-open:rotate-90" />
                 </summary>
-                {g.items.map(item => (
-                  <Link key={item.to} to={url(g.id, item)} onClick={close}
+                {g.items.map((item) => (
+                  <Link
+                    key={item.to}
+                    to={url(g.id, item)}
+                    onClick={close}
                     aria-current={group?.id === g.id && article?.to === item.to ? 'page' : undefined}
-                    className="block rounded-lg px-3 py-2 text-slate-600 hover:bg-slate-50 aria-[current=page]:bg-teal-50 aria-[current=page]:font-medium aria-[current=page]:text-teal-800">
+                    className="flex min-h-10 items-center rounded-lg px-3 text-slate-900 hover:bg-slate-50 aria-[current=page]:bg-brand-50 aria-[current=page]:font-semibold aria-[current=page]:text-brand-700"
+                  >
                     {item.label}
                   </Link>
                 ))}
@@ -100,56 +147,58 @@ export default function GuidePage() {
             ))}
           </nav>
         </aside>
-        <main className="min-w-0 flex-1 px-5 py-9 sm:px-10 lg:px-14 lg:py-14">
-          <div className="mb-5 flex items-center gap-2 text-sm font-medium text-teal-700">
-            <Link to={url()}>User guide</Link>
-            {group && <><ChevronRight size={14} /><Link to={url(group.id)}>{group.name}</Link></>}
+        <main className="min-w-0 flex-1 px-5 py-8 sm:px-10">
+          <div className="max-w-[680px]">
+            <h1 className="text-[32px] leading-tight font-bold tracking-tight sm:text-[38px]">{title}</h1>
+            {group && article ? (
+              <>
+                {!sections.length ? <p className="mt-4 text-slate-600">There are no steps for this yet. Ask your school office.</p> : null}
+                {sections.map(([heading, ...steps]) => (
+                  <section key={heading} className="mt-8">
+                    <h2 className="text-xl font-semibold">{heading}</h2>
+                    <ol className="mt-4 space-y-4">
+                      {steps.map((step, i) => (
+                        <li key={step} className="flex gap-4">
+                          <span aria-hidden="true" className="grid size-9 shrink-0 place-items-center rounded-full bg-brand-700 font-semibold text-white">
+                            {i + 1}
+                          </span>
+                          <span className="pt-1">{step}</span>
+                        </li>
+                      ))}
+                    </ol>
+                  </section>
+                ))}
+                {seeAlso.length > 0 ? (
+                  <nav aria-label="See also" className="mt-10">
+                    <h2 className="text-xl font-semibold">See also</h2>
+                    <div className="mt-1 flex flex-wrap gap-x-6">
+                      {seeAlso.map((item) =>
+                        item ? (
+                          <Link key={item.to} to={url(group.id, item)} className="inline-flex min-h-11 items-center text-brand-700 underline">
+                            {item.label}
+                          </Link>
+                        ) : null,
+                      )}
+                    </div>
+                  </nav>
+                ) : null}
+              </>
+            ) : (
+              <>
+                <p className="mt-2 text-lg text-slate-600">{group ? 'Choose what you want to do.' : 'Choose who you are.'}</p>
+                <div className="mt-6 grid gap-x-8 sm:grid-cols-2">
+                  {(group ? group.items.map((item) => ({ key: item.to, to: url(group.id, item), label: item.label })) : groups.map((g) => ({ key: g.id, to: url(g.id), label: g.name }))).map((link) => (
+                    <Link key={link.key} to={link.to} className="flex min-h-14 items-center justify-between gap-3 border-b border-hairline font-semibold hover:text-brand-700">
+                      {link.label}
+                      <ChevronRight className="size-5 shrink-0 text-slate-600" />
+                    </Link>
+                  ))}
+                </div>
+                {group ? <p className="mt-6 text-slate-600">You may not have all of these. Your school decides what is switched on.</p> : null}
+              </>
+            )}
           </div>
-          <h1 className="text-3xl font-semibold tracking-tight sm:text-4xl">{title}</h1>
-          {group && article ? (
-            <>
-              <p className="mt-5 text-slate-600">Open <strong>{article.to === '/invites' ? 'Students, Staff & Roles' : article.label}</strong>{group.id === 'start' ? '.' : ' in the ' + group.name + ' workspace.'}</p>
-              {!sections.length && <p>Instructions for this feature are not available yet.</p>}
-              {sections.map(([heading, ...steps], i) => (
-                <section key={heading} id={'step-' + i} className="mt-10 scroll-mt-24">
-                  <h2 className="text-xl font-semibold tracking-tight">{heading}</h2>
-                  <ol className="mt-5 list-decimal space-y-4 pl-6 leading-7 text-slate-700 marker:font-semibold marker:text-teal-700">
-                    {steps.map(step => <li key={step} className="pl-2">{step}</li>)}
-                  </ol>
-                </section>
-              ))}
-              <nav aria-label="Related topics" className="mt-12 flex justify-between gap-5 border-t border-slate-200 pt-6 text-sm font-medium text-teal-800">
-                {previousItem && <Link to={url(group.id, previousItem)}><ArrowLeft size={17} />{previousItem.label}</Link>}
-                {nextItem && <Link className="ml-auto text-right" to={url(group.id, nextItem)}><ArrowRight className="ml-auto" size={17} />{nextItem.label}</Link>}
-              </nav>
-            </>
-          ) : (
-            <>
-              <p className="mt-4 max-w-2xl leading-7 text-slate-600">{group ? 'Choose a feature to see the steps. Your school’s modules and your permissions determine which options appear.' : 'Choose your role to find instructions for each menu in your portal.'}</p>
-              {!group && <div className="mt-6 flex flex-wrap gap-3 text-sm font-medium text-teal-800">
-                {groups[0]?.items.map(item => <Link key={item.to} className="rounded-full bg-teal-50 px-4 py-2 hover:bg-teal-100" to={url('start', item)}>{item.label}</Link>)}
-              </div>}
-              <div className="mt-9 grid gap-4 sm:grid-cols-2">
-                {group ? group.items.map(item => (
-                  <Link key={item.to} to={url(group.id, item)} className="rounded-xl border border-slate-200 p-5 hover:border-teal-600">
-                    <strong>{item.label}</strong>
-                    <p className="mt-2 text-sm text-slate-600">{topics[item.to]?.[0]?.[0]}</p>
-                  </Link>
-                )) : groups.slice(1).map(g => {
-                  const Icon = Object.values(ROLE_NAV_MAP).flat().find(item => item.to === g.items[0]?.to)?.icon ?? BookOpen;
-                  return <Link key={g.id} to={url(g.id)} className="rounded-xl border border-slate-200 p-5 hover:border-teal-600 hover:shadow-sm">
-                    <div className="flex items-center gap-3 font-semibold"><Icon size={20} className="text-teal-700" />{g.name}<ChevronRight size={17} className="ml-auto" /></div>
-                    <p className="mt-3 text-sm leading-6 text-slate-600">{g.items.slice(0, 3).map(item => item.label).join(' · ')}</p>
-                  </Link>;
-                })}
-              </div>
-            </>
-          )}
         </main>
-        {article && <nav aria-label="On this page" className="sticky top-28 mt-14 hidden h-fit w-56 shrink-0 space-y-3 border-l border-slate-200 px-5 text-sm xl:block">
-          <strong>On this page</strong>
-          {sections.map(([heading], i) => <a key={heading} className="block text-slate-600 hover:text-teal-700" href={'#step-' + i}>{heading}</a>)}
-        </nav>}
       </div>
     </div>
   );

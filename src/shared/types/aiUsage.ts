@@ -105,6 +105,21 @@ export interface TeacherStudentAiUsage {
   topics: AiTopicUsage[];
 }
 
+/** Class teacher view: the AI switches for the students of their own class. */
+export interface ClassTeacherAiClass {
+  classId: string;
+  className: string;
+  /** The school admin's switch for the whole class. */
+  aiEnabled: boolean;
+  subjects: Array<{ subjectId: string; subjectName: string }>;
+  students: Array<{
+    studentId: string;
+    fullName: string;
+    rollNumber: string | null;
+    pausedSubjectIds: string[];
+  }>;
+}
+
 export interface AiSwitchInput {
   enabled: boolean;
   reason?: string | null;

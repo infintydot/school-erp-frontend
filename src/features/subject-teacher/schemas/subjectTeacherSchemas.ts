@@ -10,14 +10,6 @@ export const createExamSchema = z.object({
   examDate: z.string().min(1, 'Exam date is required'),
 });
 
-export const aiQuestionPaperSchema = z.object({
-  subjectName: z.string().trim().min(2, 'Subject name required'),
-  gradeLabel: z.string().trim().min(1, 'Grade/class required'),
-  chapters: z.string().trim().min(2, 'Enter chapters or topics'),
-  difficulty: z.enum(['easy', 'medium', 'hard', 'hots']),
-  totalMarks: z.number().int().min(10).max(100),
-});
-
 export const syllabusChapterSchema = z.object({
   academicYearId: z.string().min(1, 'Select an academic year'),
   classId: z.string().min(1, 'Select a class'),
@@ -44,5 +36,4 @@ export interface SaveMarksInput {
   }[];
   clearStudentIds: string[];
 }
-export type AiQuestionPaperInput = z.infer<typeof aiQuestionPaperSchema>;
 export type SyllabusChapterInput = z.infer<typeof syllabusChapterSchema>;

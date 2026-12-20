@@ -67,21 +67,6 @@ export interface SyllabusChapterItem {
   status: 'pending' | 'in_progress' | 'completed';
 }
 
-export interface GeneratedQuestionPaper {
-  id: string;
-  title: string;
-  subjectName: string;
-  gradeLabel: string;
-  difficulty: string;
-  totalMarks: number;
-  chapters: string;
-  sections: {
-    heading: string;
-    questions: { qNo: number; text: string; marks: number }[];
-  }[];
-  createdAt: string;
-}
-
 export interface ClassAnalyticsSection {
   sectionId: string;
   label: string;

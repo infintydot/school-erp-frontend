@@ -149,6 +149,25 @@ export const admitStudentSchema = z
     path: ['studentEmail'],
   });
 
+/** Only a name, number and parent are required: older records have gaps, and fixing one must not force the rest. */
+export const editStudentSchema = z.object({
+  fullName: z.string().trim().min(2, 'Enter the full name'),
+  admissionNumber: z.string().trim().min(2, 'Enter the admission number').max(40, 'Use 40 characters or fewer'),
+  rollNumber: z.string().trim().max(24, 'Use 24 characters or fewer'),
+  classId: z.string(),
+  dateOfBirth: z.string().refine((val) => !val || val <= new Date().toISOString().slice(0, 10), 'This date is in the future'),
+  gender: z.string(),
+  bloodGroup: z.string(),
+  address: z.string().trim().max(400, 'Use 400 characters or fewer'),
+  status: z.enum(['active', 'graduated', 'transferred', 'inactive']),
+  parentName: z.string().trim().min(2, 'Enter the parent name'),
+  parentPhone: z.string().trim().min(7, 'Enter a valid phone number').max(20, 'Enter a valid phone number'),
+  parentEmail: z
+    .string()
+    .trim()
+    .refine((val) => !val || z.string().email().safeParse(val).success, 'Enter a valid email'),
+});
+
 export const createAnnouncementSchema = z.object({
   title: z.string().trim().min(3, 'Title is required'),
   body: z.string().trim().min(5, 'Circular body is required'),
@@ -228,16 +247,17 @@ export const createRouteSchema = z.object({
 
 export const gpsPingSchema = z.object({
   routeId: z.string().min(1, 'Select bus route'),
-  latitude: z.number().min(-90).max(90),
-  longitude: z.number().min(-180).max(180),
-  speedKmh: z.number().min(0).max(140),
-  heading: z.number().min(0).max(360),
+  latitude: z.number('Enter the latitude').min(-90).max(90),
+  longitude: z.number('Enter the longitude').min(-180).max(180),
+  speedKmh: z.number().min(0).max(140).optional(),
+  heading: z.number().min(0).max(360).optional(),
 });
 
 export type CreateAcademicYearInput = z.infer<typeof createAcademicYearSchema>;
 export type CreateClassInput = z.infer<typeof createClassSchema>;
 export type CreateSubjectInput = z.infer<typeof createSubjectSchema>;
 export type CreateStaffInput = z.infer<typeof createStaffSchema>;
+export type EditStudentInput = z.infer<typeof editStudentSchema>;
 export type AdmitStudentInput = z.infer<typeof admitStudentSchema>;
 export type CreateAnnouncementInput = z.infer<typeof createAnnouncementSchema>;
 export type CreateFeeStructureInput = z.infer<typeof createFeeStructureSchema>;

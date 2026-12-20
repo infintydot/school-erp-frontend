@@ -1,148 +1,145 @@
 import { useState } from 'react';
-import { CheckCircle2, HelpCircle, MessageCircle } from 'lucide-react';
-import { useToast } from '@/app/providers/ToastContext';
+import { Send } from 'lucide-react';
 import { getSafeErrorMessage } from '@/api/errors';
+import { useToast } from '@/app/providers/ToastContext';
 import { AlertBanner } from '@/shared/components/ui/AlertBanner';
-import { Badge } from '@/shared/components/ui/Badge';
 import { Button } from '@/shared/components/ui/Button';
-import { Card, CardContent, CardHeader } from '@/shared/components/ui/Card';
-import { EmptyState, PageHeader, SkeletonBlock } from '@/shared/components/ui/DataDisplay';
-import { Textarea } from '@/shared/components/ui/FormControls';
-import { Modal } from '@/shared/components/ui/Modal';
-import { TabsList, TabsRoot, TabsTrigger } from '@/shared/components/ui/Primitives';
+import { PageHeader, SkeletonBlock } from '@/shared/components/ui/DataDisplay';
+import { FieldWrapper, SelectInput, Textarea } from '@/shared/components/ui/FormControls';
+import { Avatar, Choice, EmptyLine, Note, Panel, Split } from '@/shared/components/ui/Kit';
+import { cn } from '@/shared/lib/cn';
 import { formatDateTime } from '@/shared/lib/formatters';
 import { useResolveDoubt, useTeacherDoubts } from '../hooks/useSubjectTeacher';
 import type { DoubtTicketItem } from '../types/subjectTeacherTypes';
 
 export function DoubtQueuePage() {
-  const { toast } = useToast();
   const doubts = useTeacherDoubts();
-  const resolveDoubt = useResolveDoubt();
+  const [show, setShow] = useState<'pending' | 'resolved'>('pending');
+  const [subject, setSubject] = useState('');
+  const [pickedId, setPickedId] = useState<string | null>(null);
 
-  const [filter, setFilter] = useState<'all' | 'pending' | 'resolved'>('pending');
-  const [replyTarget, setReplyTarget] = useState<DoubtTicketItem | null>(null);
-  const [replyText, setReplyText] = useState('');
-  const [replyErr, setReplyErr] = useState<string | null>(null);
-
-  const items = (doubts.data ?? []).filter((d) =>
-    filter === 'all' ? true : d.status === filter,
-  );
-
-  const handleResolve = async () => {
-    if (!replyTarget) return;
-    if (replyText.trim().length < 5) {
-      setReplyErr('Please enter a clear explanation (at least 5 characters) for the student.');
-      return;
-    }
-    setReplyErr(null);
-    try {
-      await resolveDoubt.mutateAsync({ id: replyTarget.id, reply: replyText.trim() });
-      toast({
-        title: 'Doubt Marked Resolved',
-        description: `Student ${replyTarget.studentName} will see your answer immediately.`,
-        variant: 'success',
-      });
-      setReplyTarget(null);
-      setReplyText('');
-    } catch (err) {
-      setReplyErr(getSafeErrorMessage(err));
-    }
-  };
+  const all = doubts.data ?? [];
+  const subjects = [...new Set(all.map((d) => d.subjectName))].sort();
+  const mine = all.filter((d) => !subject || d.subjectName === subject);
+  const waiting = mine.filter((d) => d.status === 'pending').length;
+  const items = mine
+    .filter((d) => d.status === show)
+    // The student who has waited longest comes first. Answers show the newest first.
+    .sort((a, b) => (show === 'pending' ? a.createdAt.localeCompare(b.createdAt) : b.createdAt.localeCompare(a.createdAt)));
+  const picked = items.find((d) => d.id === pickedId) ?? items[0];
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
       <PageHeader
-        title="Student Doubt Ticketing Queue"
-        subtitle="Answer subject doubts posted by students at your convenience and track Pending vs Resolved tickets."
-      />
-
-      {doubts.error ? <AlertBanner variant="error" message={getSafeErrorMessage(doubts.error)} /> : null}
-
-      <TabsRoot value={filter} onValueChange={(v) => setFilter(v as typeof filter)}>
-        <TabsList>
-          <TabsTrigger value="pending">Pending</TabsTrigger>
-          <TabsTrigger value="resolved">Resolved</TabsTrigger>
-          <TabsTrigger value="all">All Tickets</TabsTrigger>
-        </TabsList>
-      </TabsRoot>
-
-      <Card>
-        <CardHeader
-          title="Doubt Queue"
-          description="Submit explanations to resolve tickets directly in the student portal."
-        />
-        <CardContent>
-          {doubts.isLoading ? (
-            <SkeletonBlock className="h-24" />
-          ) : items.length === 0 ? (
-            <EmptyState
-              icon={<HelpCircle className="h-5 w-5" />}
-              title={`No ${filter} doubts`}
-              description="Student doubts routed to your subject will appear in this queue."
-            />
-          ) : (
-            <div className="divide-y divide-slate-100">
-              {items.map((d) => (
-                <div key={d.id} className="flex flex-wrap items-start justify-between gap-4 py-4">
-                  <div className="min-w-0 flex-1 space-y-1">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className="text-sm font-semibold text-slate-900">{d.studentName}</span>
-                      <Badge tone="indigo">{d.subjectName}</Badge>
-                      <Badge tone={d.status === 'resolved' ? 'emerald' : 'amber'}>
-                        {d.status}
-                      </Badge>
-                    </div>
-                    <p className="text-sm text-slate-700">{d.question}</p>
-                    {d.teacherReply ? (
-                      <div className="mt-2 rounded-xl bg-emerald-50/80 p-3 text-xs text-emerald-950">
-                        <strong className="font-semibold">Your Resolution:</strong> {d.teacherReply}
-                      </div>
-                    ) : null}
-                    <p className="text-[11px] text-slate-400">{formatDateTime(d.createdAt)}</p>
-                  </div>
-                  {d.status === 'pending' ? (
-                    <Button
-                      size="sm"
-                      onClick={() => {
-                        setReplyTarget(d);
-                        setReplyErr(null);
-                        setReplyText('');
-                      }}
-                    >
-                      <MessageCircle className="h-3.5 w-3.5" /> Reply &amp; Resolve
-                    </Button>
-                  ) : (
-                    <span className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-700">
-                      <CheckCircle2 className="h-4 w-4" /> Resolved
-                    </span>
-                  )}
-                </div>
-              ))}
+        title="Student doubts"
+        actions={
+          subjects.length > 1 ? (
+            <div className="w-44">
+              <SelectInput aria-label="Subject" className="h-11" value={subject} onChange={(e) => setSubject(e.target.value)}>
+                <option value="">All subjects</option>
+                {subjects.map((s) => (
+                  <option key={s}>{s}</option>
+                ))}
+              </SelectInput>
             </div>
-          )}
-        </CardContent>
-      </Card>
-
-      <Modal
-        open={Boolean(replyTarget)}
-        onOpenChange={(o) => !o && setReplyTarget(null)}
-        title={`Resolve Doubt — ${replyTarget?.studentName ?? ''}`}
-      >
-        <div className="space-y-4">
-          <div className="rounded-xl bg-slate-50 p-3 text-xs text-slate-700">
-            <strong>Student Question:</strong> {replyTarget?.question}
+          ) : undefined
+        }
+      />
+      {doubts.error ? <AlertBanner variant="error" message={getSafeErrorMessage(doubts.error)} /> : null}
+      <Split className="lg:grid-cols-[minmax(320px,1fr)_minmax(0,1.7fr)]">
+        <Panel flush title={show === 'pending' ? 'Oldest first' : 'Answered'}>
+          <div className="px-5 pb-3.5 sm:px-6">
+            <Choice
+              label="Show"
+              grow
+              value={show}
+              onChange={(value) => {
+                setShow(value);
+                setPickedId(null);
+              }}
+              options={[
+                { value: 'pending', label: `Waiting ${doubts.data ? waiting : ''}` },
+                { value: 'resolved', label: 'Answered' },
+              ]}
+            />
           </div>
-          {replyErr ? <AlertBanner variant="error" message={replyErr} /> : null}
-          <Textarea
-            value={replyText}
-            onChange={(e) => setReplyText(e.target.value)}
-            placeholder="Write step-by-step explanation or reference notes..."
-          />
-          <Button className="w-full" onClick={() => void handleResolve()}>
-            Mark Resolved &amp; Notify Student
-          </Button>
-        </div>
-      </Modal>
+          {doubts.isLoading ? <SkeletonBlock className="m-5 h-32" /> : null}
+          {doubts.data && items.length === 0 ? <EmptyLine>{show === 'pending' ? 'No one is waiting for an answer.' : 'No answers yet.'}</EmptyLine> : null}
+          {items.map((d) => {
+            const on = d.id === picked?.id;
+            return (
+              <button
+                key={d.id}
+                type="button"
+                aria-pressed={on}
+                onClick={() => {
+                  setPickedId(d.id);
+                  document.getElementById('doubt')?.scrollIntoView({ block: 'nearest' });
+                }}
+                className={cn('block w-full cursor-pointer border-t border-hairline px-5 py-3.5 text-left sm:px-6', on ? 'bg-brand-50/60' : 'hover:bg-slate-50')}
+              >
+                <span className={cn('block font-semibold', on && 'text-brand-700')}>
+                  {d.studentName}, {d.subjectName}
+                </span>
+                <span className="mt-0.5 line-clamp-2 text-slate-700">{d.question}</span>
+                <span className="mt-0.5 block text-[13px] text-slate-600">{formatDateTime(d.createdAt)}</span>
+              </button>
+            );
+          })}
+        </Panel>
+        {picked ? <Doubt key={picked.id} doubt={picked} onAnswered={() => setPickedId(null)} /> : null}
+      </Split>
     </div>
+  );
+}
+
+function Doubt({ doubt, onAnswered }: { doubt: DoubtTicketItem; onAnswered: () => void }) {
+  const { toast } = useToast();
+  const resolve = useResolveDoubt();
+  const [answer, setAnswer] = useState('');
+  const [error, setError] = useState<string | null>(null);
+  const send = async () => {
+    if (answer.trim().length < 5) return setError('Write an answer of at least 5 letters.');
+    setError(null);
+    try {
+      await resolve.mutateAsync({ id: doubt.id, reply: answer.trim() });
+      toast({ title: `Answer sent to ${doubt.studentName}`, variant: 'success' });
+      onAnswered();
+    } catch (err) {
+      setError(getSafeErrorMessage(err));
+    }
+  };
+  return (
+    <Panel id="doubt">
+      <div className="flex items-center gap-3">
+        <Avatar name={doubt.studentName} className="size-12" />
+        <div>
+          <h2 className="text-lg font-semibold">{doubt.studentName}</h2>
+          <p className="text-slate-600">
+            {doubt.subjectName}
+            {doubt.chapter ? `, ${doubt.chapter}` : ''}
+          </p>
+        </div>
+      </div>
+      <Note className="text-base break-words whitespace-pre-wrap text-slate-900">{doubt.question}</Note>
+      {doubt.status === 'resolved' ? (
+        <div>
+          <p className="mb-1.5 font-semibold">Your answer</p>
+          <Note tone="blue" className="break-words whitespace-pre-wrap">
+            {doubt.teacherReply}
+          </Note>
+        </div>
+      ) : (
+        <>
+          <FieldWrapper label="Your answer" htmlFor="doubt-answer">
+            <Textarea id="doubt-answer" rows={7} value={answer} placeholder="Explain it step by step" onChange={(e) => setAnswer(e.target.value)} />
+          </FieldWrapper>
+          {error ? <AlertBanner variant="error" message={error} /> : null}
+          <Button size="lg" isLoading={resolve.isPending} onClick={() => void send()}>
+            <Send className="size-4" /> Send answer
+          </Button>
+        </>
+      )}
+    </Panel>
   );
 }

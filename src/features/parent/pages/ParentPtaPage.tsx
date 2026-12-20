@@ -1,134 +1,93 @@
 import { useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
-import { Bell, CalendarCheck2, MessageSquare } from 'lucide-react';
-import { useToast } from '@/app/providers/ToastContext';
-import { useAnnouncements } from '@/features/school-admin/hooks/useSchoolAdmin';
+import { getSafeErrorMessage } from '@/api/errors';
 import { AlertBanner } from '@/shared/components/ui/AlertBanner';
-import { Badge } from '@/shared/components/ui/Badge';
+import { AnnouncementsFeedCard } from '@/shared/components/AnnouncementsFeedCard';
 import { Button } from '@/shared/components/ui/Button';
-import { Card, CardContent, CardHeader } from '@/shared/components/ui/Card';
-import { PageHeader } from '@/shared/components/ui/DataDisplay';
+import { PageHeader, SkeletonBlock } from '@/shared/components/ui/DataDisplay';
 import { FieldWrapper, Input, Textarea } from '@/shared/components/ui/FormControls';
+import { EmptyLine, Note, Panel, Split } from '@/shared/components/ui/Kit';
 import { formatDateTime } from '@/shared/lib/formatters';
 import { applyApiErrorsToForm } from '@/shared/lib/validation';
 import { ChildSwitcher } from '../components/ChildSwitcher';
-import { useBookPta, useChildTeacherNotes } from '../hooks/useParent';
+import { useBookPta, useChildOverview, useChildTeacherNotes } from '../hooks/useParent';
 import { useSelectedChild } from '../hooks/useSelectedChild';
 import { bookPtaSchema, type BookPtaInput } from '../schemas/parentSchemas';
 
 export function ParentPtaPage() {
-  const { toast } = useToast();
   const { childrenList, selectedChildId, setSelectedChildId } = useSelectedChild();
-  const teacherNotes = useChildTeacherNotes(selectedChildId);
-  const announcements = useAnnouncements();
-  const bookPta = useBookPta(selectedChildId);
-  const [formErr, setFormErr] = useState<string | null>(null);
-
-  const form = useForm<BookPtaInput>({
-    resolver: zodResolver(bookPtaSchema),
-    defaultValues: { requestedSlot: '', agenda: '' },
-  });
-
-  const onBookPta = async (vals: BookPtaInput) => {
-    setFormErr(null);
-    if (!selectedChildId) {
-      setFormErr('No linked student profile selected.');
-      return;
-    }
-    try {
-      await bookPta.mutateAsync(vals);
-      toast({
-        title: 'PTA Request Sent',
-        description: 'Class Teacher will confirm your 1-on-1 slot shortly.',
-        variant: 'success',
-      });
-      form.reset();
-    } catch (err) {
-      setFormErr(applyApiErrorsToForm(err, form.setError));
-    }
-  };
+  const overview = useChildOverview(selectedChildId);
+  const notes = useChildTeacherNotes(selectedChildId);
+  const name = overview.data?.classTeacherName;
+  const teacher = name && name !== '—' ? name : 'the class teacher';
 
   return (
-    <div className="space-y-6">
-      <PageHeader
-        title="Teacher Notes, Alerts & PTA Booking"
-        subtitle="Direct structured reminders from your Class Teacher and 1-on-1 PTA appointment booking."
-        actions={
-          <ChildSwitcher
-            childrenList={childrenList}
-            selectedId={selectedChildId}
-            onSelect={setSelectedChildId}
-          />
-        }
-      />
-
-      <div className="grid gap-6 lg:grid-cols-12">
-        <Card className="lg:col-span-5">
-          <CardHeader title="Book 1-on-1 PTA Slot" action={<CalendarCheck2 className="h-4 w-4 text-teal-700" />} />
-          <CardContent>
-            <form onSubmit={form.handleSubmit(onBookPta)} className="space-y-3" noValidate>
-              {formErr ? <AlertBanner variant="error" message={formErr} /> : null}
-              <FieldWrapper
-                label="Preferred Date & Time"
-                required
-                error={form.formState.errors.requestedSlot?.message}
-              >
-                <Input type="datetime-local" {...form.register('requestedSlot')} />
-              </FieldWrapper>
-              <FieldWrapper
-                label="Discussion Agenda"
-                required
-                error={form.formState.errors.agenda?.message}
-              >
-                <Textarea
-                  placeholder="Discuss quarterly Maths progress and homework schedule..."
-                  {...form.register('agenda')}
-                />
-              </FieldWrapper>
-              <Button type="submit" className="w-full" isLoading={bookPta.isPending}>
-                Request PTA Appointment
-              </Button>
-            </form>
-          </CardContent>
-        </Card>
-
-        <div className="space-y-6 lg:col-span-7">
-          <Card>
-            <CardHeader
-              title="Direct Class Teacher Notes"
-              description="Structured classroom broadcasts from your child's Class Teacher."
-              action={<MessageSquare className="h-4 w-4 text-teal-700" />}
-            />
-            <CardContent className="divide-y divide-slate-100 p-0">
-              {(teacherNotes.data ?? []).map((n) => (
-                <div key={n.id} className="px-5 py-3.5">
-                  <p className="text-sm font-semibold text-slate-900">{n.title}</p>
-                  <p className="mt-0.5 text-xs text-slate-600">{n.message}</p>
-                  <p className="mt-1 text-[11px] text-slate-400">
-                    {n.senderName} • {formatDateTime(n.sentAt)}
-                  </p>
-                </div>
-              ))}
-            </CardContent>
-          </Card>
-
-          <Card>
-            <CardHeader title="School Announcements" action={<Bell className="h-4 w-4 text-teal-700" />} />
-            <CardContent className="divide-y divide-slate-100 p-0">
-              {(announcements.data ?? []).slice(0, 5).map((a) => (
-                <div key={a.id} className="px-5 py-3">
-                  <div className="flex items-center justify-between gap-2">
-                    <p className="text-sm font-semibold text-slate-900">{a.title}</p>
-                    <Badge tone="teal">{a.category}</Badge>
-                  </div>
-                  <p className="mt-1 text-xs text-slate-600">{a.body}</p>
-                </div>
-              ))}
-            </CardContent>
-          </Card>
+    <div className="mx-auto max-w-5xl space-y-4 text-[15px]">
+      <PageHeader title="Notes & meetings" />
+      <ChildSwitcher childrenList={childrenList} selectedId={selectedChildId} onSelect={setSelectedChildId} />
+      <Split even>
+        <div className="min-w-0 space-y-5">
+          <Panel flush title={`Notes from ${teacher}`}>
+            {notes.error ? (
+              <div className="p-5">
+                <AlertBanner variant="error" message={getSafeErrorMessage(notes.error)} />
+              </div>
+            ) : null}
+            {notes.isLoading ? <SkeletonBlock className="m-5 h-24" /> : null}
+            {notes.data?.length === 0 ? <EmptyLine>No notes yet.</EmptyLine> : null}
+            {(notes.data ?? []).map((n) => (
+              <article key={n.id} className="border-t border-hairline px-5 py-3.5 sm:px-6">
+                <h3 className="font-sans text-[15px] font-semibold">{n.title}</h3>
+                <p className="break-words whitespace-pre-wrap text-slate-700">{n.message}</p>
+                <p className="text-[13px] text-slate-600">{formatDateTime(n.sentAt)}</p>
+              </article>
+            ))}
+          </Panel>
+          <AnnouncementsFeedCard limit={5} />
         </div>
-      </div>
+        <AskMeeting key={selectedChildId} childId={selectedChildId} teacher={teacher} />
+      </Split>
     </div>
+  );
+}
+
+function AskMeeting({ childId, teacher }: { childId: string | null; teacher: string }) {
+  const book = useBookPta(childId);
+  const [error, setError] = useState<string | null>(null);
+  const [asked, setAsked] = useState<string | null>(null);
+  const form = useForm<BookPtaInput>({ resolver: zodResolver(bookPtaSchema), defaultValues: { requestedSlot: '', agenda: '' } });
+  const { errors } = form.formState;
+  const save = async (values: BookPtaInput) => {
+    setError(null);
+    if (!childId) return setError('No child is linked to you yet.');
+    try {
+      await book.mutateAsync(values);
+      setAsked(values.requestedSlot);
+      form.reset();
+    } catch (err) {
+      setError(applyApiErrorsToForm(err, form.setError));
+    }
+  };
+  return (
+    <Panel title={`Meet ${teacher}`}>
+      {asked ? (
+        <Note tone="amber">
+          <strong className="block font-semibold">You asked for {formatDateTime(asked)}.</strong> {teacher.charAt(0).toUpperCase() + teacher.slice(1)} has not confirmed it yet.
+        </Note>
+      ) : null}
+      <form onSubmit={form.handleSubmit(save)} className="space-y-3.5" noValidate>
+        <FieldWrapper label="Day and time" htmlFor="pm-slot" required error={errors.requestedSlot ? 'Choose a day and time' : undefined}>
+          <Input id="pm-slot" type="datetime-local" className="h-12" hasError={Boolean(errors.requestedSlot)} {...form.register('requestedSlot')} />
+        </FieldWrapper>
+        <FieldWrapper label="What would you like to talk about?" htmlFor="pm-agenda" required error={errors.agenda ? 'Write at least 5 letters' : undefined}>
+          <Textarea id="pm-agenda" rows={4} hasError={Boolean(errors.agenda)} {...form.register('agenda')} />
+        </FieldWrapper>
+        {error ? <AlertBanner variant="error" message={error} /> : null}
+        <Button type="submit" size="lg" className="h-12 w-full text-base" isLoading={book.isPending}>
+          Ask for this meeting
+        </Button>
+      </form>
+    </Panel>
   );
 }

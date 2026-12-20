@@ -17,6 +17,10 @@ export interface StudentDashboardDTO {
     time: string;
     subject: string;
     teacher: string;
+    /** 1 = Monday .. 7 = Sunday, 0 when unknown. */
+    dayOfWeek: number;
+    startTime: string;
+    endTime: string;
   }[];
 }
 
@@ -74,7 +78,7 @@ export interface AiSmartNoteItem {
   id: string;
   subjectName: string;
   chapterTitle: string;
-  recentScore: number;
+  recentScore: number | null;
   tier: 'weak_recovery' | 'hots_advanced' | 'standard';
   keywords: string[];
   shortSummary: string;

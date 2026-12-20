@@ -1,334 +1,285 @@
-import { useMemo, useState } from 'react';
+import { useState, type FormEvent } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { BookOpenCheck, FileUp, Send, Archive } from 'lucide-react';
+import { Upload } from 'lucide-react';
+import { Link } from 'react-router-dom';
 import { getSafeErrorMessage } from '@/api/errors';
-import { AlertBanner } from '@/shared/components/ui/AlertBanner';
-import { Badge } from '@/shared/components/ui/Badge';
-import { Button } from '@/shared/components/ui/Button';
-import { Card, CardContent, CardHeader } from '@/shared/components/ui/Card';
-import { EmptyState, PageHeader, SkeletonBlock } from '@/shared/components/ui/DataDisplay';
-import { KNOWLEDGE_DOC_TYPE_LABELS, type KnowledgeDocType } from '@/shared/types/aiDoubts';
+import { useToast } from '@/app/providers/ToastContext';
 import { homeworkService } from '@/features/homework/homeworkService';
-import {
-  useArchiveKnowledge,
-  useCreateKnowledge,
-  useKnowledgeDocuments,
-  useKnowledgeInsights,
-  usePublishKnowledge,
-  useUploadKnowledgePdf,
-} from '../hooks/useKnowledge';
+import { AlertBanner } from '@/shared/components/ui/AlertBanner';
+import { Button } from '@/shared/components/ui/Button';
+import { PageHeader, SkeletonBlock } from '@/shared/components/ui/DataDisplay';
+import { FieldWrapper, Input, SelectInput, Textarea } from '@/shared/components/ui/FormControls';
+import { Chip, Choice, DataTable, EmptyLine, Meter, NameCell, Note, Panel, Row, Split } from '@/shared/components/ui/Kit';
+import { classLabel, plural } from '@/shared/lib/labels';
+import { KNOWLEDGE_DOC_TYPE_LABELS, type KnowledgeDocType, type KnowledgeDocumentView } from '@/shared/types/aiDoubts';
+import { useArchiveKnowledge, useCreateKnowledge, useKnowledgeDocuments, useKnowledgeInsights, usePublishKnowledge, useUploadKnowledgePdf } from '../hooks/useKnowledge';
 
-const inputClass = 'w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900';
-const STATUS_TONE = { draft: 'amber', published: 'emerald', archived: 'slate' } as const;
 const DOC_TYPES: KnowledgeDocType[] = ['teacher_notes', 'qa_bank', 'marking_scheme'];
+const STATUS = { draft: ['Draft', 'amber'], published: ['In use', 'blue'], archived: ['Not used', 'grey'] } as const;
 
 export function KnowledgeBasePage() {
-  const targets = useQuery({
-    queryKey: ['teacher', 'homework', 'targets'],
-    queryFn: () => homeworkService.listTargets(),
-  });
-
-  const subjects = useMemo(() => {
-    const seen = new Map<string, string>();
-    for (const t of targets.data ?? []) seen.set(t.subjectId, t.subjectName);
-    return [...seen.entries()].map(([id, name]) => ({ id, name }));
-  }, [targets.data]);
-
-  const [subjectId, setSubjectId] = useState<string | null>(null);
-  const activeSubjectId = subjectId ?? subjects[0]?.id ?? null;
-
-  const classes = useMemo(
-    () =>
-      (targets.data ?? [])
-        .filter((t) => t.subjectId === activeSubjectId)
-        .map((t) => ({ id: t.classId, label: `${t.gradeName}-${t.section}` })),
-    [targets.data, activeSubjectId],
-  );
-
-  const documents = useKnowledgeDocuments(activeSubjectId);
-  const insights = useKnowledgeInsights(activeSubjectId);
-  const createText = useCreateKnowledge(activeSubjectId);
-  const uploadPdf = useUploadKnowledgePdf(activeSubjectId);
-  const publish = usePublishKnowledge(activeSubjectId);
-  const archive = useArchiveKnowledge(activeSubjectId);
-
-  const [mode, setMode] = useState<'text' | 'pdf'>('text');
-  const [classId, setClassId] = useState<string>('');
+  const targets = useQuery({ queryKey: ['teacher', 'homework', 'targets'], queryFn: () => homeworkService.listTargets() });
+  const [chosenSubject, setChosenSubject] = useState<string | null>(null);
   const [chapter, setChapter] = useState('');
-  const [docType, setDocType] = useState<KnowledgeDocType>('teacher_notes');
+  const subjects = [...new Map((targets.data ?? []).map((t) => [t.subjectId, t.subjectName]))];
+  const subjectId = chosenSubject ?? subjects[0]?.[0] ?? null;
+  const insights = useKnowledgeInsights(subjectId);
+  const rows = insights.data?.chapters ?? [];
+  const most = Math.max(1, ...rows.map((r) => r.questions));
+
+  return (
+    <div className="space-y-5">
+      <PageHeader
+        title="Notes & doubt insights"
+        subtitle="The AI helper answers students from your notes first."
+        actions={
+          subjects.length > 1 ? (
+            <div className="w-44">
+              <SelectInput aria-label="Subject" className="h-11" value={subjectId ?? ''} onChange={(e) => setChosenSubject(e.target.value)}>
+                {subjects.map(([id, name]) => (
+                  <option key={id} value={id}>
+                    {name}
+                  </option>
+                ))}
+              </SelectInput>
+            </div>
+          ) : undefined
+        }
+      />
+      {targets.error ? <AlertBanner variant="error" message={getSafeErrorMessage(targets.error)} /> : null}
+      {targets.isLoading ? <SkeletonBlock className="h-72" /> : null}
+      {targets.data && !subjectId ? <Note>Your subjects show here once the school gives you a class.</Note> : null}
+
+      {subjectId ? (
+        <>
+          <Split className="lg:grid-cols-[minmax(0,1.5fr)_minmax(310px,1fr)]">
+            <Panel title={`What students asked in the last ${insights.data?.windowDays ?? 7} days`}>
+              {insights.error ? <AlertBanner variant="error" message={getSafeErrorMessage(insights.error)} /> : null}
+              {insights.isLoading ? <SkeletonBlock className="h-32" /> : null}
+              {insights.data && insights.data.pendingEscalations > 0 ? (
+                <Note tone="amber" className="flex flex-wrap items-center justify-between gap-3">
+                  <strong className="font-semibold">
+                    {insights.data.pendingEscalations === 1 ? '1 doubt is' : `${insights.data.pendingEscalations} doubts are`} waiting for you
+                  </strong>
+                  <Link to="/subject-teacher/doubts" className="inline-flex h-10 items-center rounded-[10px] bg-white px-4 font-semibold text-brand-700">
+                    Answer
+                  </Link>
+                </Note>
+              ) : null}
+              {insights.data?.alerts.map((alert) => (
+                <Note key={alert.chapter} tone="amber">
+                  {alert.message}
+                </Note>
+              ))}
+              {insights.data && rows.length === 0 ? <p className="text-slate-600">No questions this week.</p> : null}
+              {rows.map((r) => (
+                <div key={r.chapter} className="border-b border-hairline pb-3.5 last:border-0 last:pb-0">
+                  <div className="mb-2 flex items-center justify-between gap-3">
+                    <div>
+                      <p className="font-semibold">{r.chapter}</p>
+                      <p className="text-[13px] text-slate-600">
+                        {plural(r.questions, 'question')} from {plural(r.students, 'student')}
+                      </p>
+                    </div>
+                    {r.hasTeacherNotes ? (
+                      <Chip tone="blue">Your notes are used</Chip>
+                    ) : (
+                      <Button
+                        aria-label={`Add notes for ${r.chapter}`}
+                        onClick={() => {
+                          setChapter(r.chapter);
+                          document.getElementById('add-notes')?.scrollIntoView({ block: 'nearest' });
+                        }}
+                      >
+                        Add notes
+                      </Button>
+                    )}
+                  </div>
+                  <Meter className="h-2" percent={(r.questions / most) * 100} warn={!r.hasTeacherNotes} label={plural(r.questions, 'question')} />
+                </div>
+              ))}
+            </Panel>
+            <AddNotes
+              key={`${subjectId}-${chapter}`}
+              subjectId={subjectId}
+              firstChapter={chapter}
+              classes={(targets.data ?? []).filter((t) => t.subjectId === subjectId).map((t) => ({ id: t.classId, label: classLabel(t) }))}
+            />
+          </Split>
+          <YourNotes subjectId={subjectId} />
+        </>
+      ) : null}
+    </div>
+  );
+}
+
+function AddNotes({ subjectId, firstChapter, classes }: { subjectId: string; firstChapter: string; classes: Array<{ id: string; label: string }> }) {
+  const { toast } = useToast();
+  const createText = useCreateKnowledge(subjectId);
+  const uploadPdf = useUploadKnowledgePdf(subjectId);
+  const [mode, setMode] = useState<'pdf' | 'text'>('pdf');
+  const [chapter, setChapter] = useState(firstChapter);
   const [title, setTitle] = useState('');
-  const [bodyText, setBodyText] = useState('');
+  const [classId, setClassId] = useState('');
+  const [docType, setDocType] = useState<KnowledgeDocType>('teacher_notes');
+  const [text, setText] = useState('');
   const [pdf, setPdf] = useState<File | null>(null);
-  const [feedback, setFeedback] = useState<{ tone: 'success' | 'error'; text: string } | null>(null);
+  const [error, setError] = useState<string | null>(null);
 
-  const pending = createText.isPending || uploadPdf.isPending;
-  const canSubmitText = chapter.trim() && title.trim().length >= 3 && bodyText.trim().length >= 20;
-  const canSubmitPdf = chapter.trim() && title.trim().length >= 3 && pdf !== null;
-
-  const resetForm = () => {
-    setTitle('');
-    setBodyText('');
-    setPdf(null);
-  };
-
-  const submit = () => {
-    if (!activeSubjectId) return;
-    setFeedback(null);
-    const onSuccess = () => {
-      resetForm();
-      setFeedback({ tone: 'success', text: 'Saved as a draft. Review it, then press Publish so students can use it.' });
-    };
-    const onError = (error: unknown) => setFeedback({ tone: 'error', text: getSafeErrorMessage(error) });
-    if (mode === 'text') {
-      createText.mutate(
-        {
-          subjectId: activeSubjectId,
-          classId: classId || null,
-          chapter: chapter.trim(),
-          docType,
-          title: title.trim(),
-          bodyText: bodyText.trim(),
-        },
-        { onSuccess, onError },
-      );
-    } else if (pdf) {
-      const form = new FormData();
-      form.append('file', pdf);
-      form.append('subjectId', activeSubjectId);
-      if (classId) form.append('classId', classId);
-      form.append('chapter', chapter.trim());
-      form.append('docType', docType);
-      form.append('title', title.trim());
-      uploadPdf.mutate(form, { onSuccess, onError });
+  const save = async (event: FormEvent) => {
+    event.preventDefault();
+    setError(null);
+    if (!chapter.trim()) return setError('Enter the chapter.');
+    if (title.trim().length < 3) return setError('Enter a title of at least 3 letters.');
+    if (mode === 'pdf' && !pdf) return setError('Choose a PDF.');
+    if (mode === 'pdf' && pdf && pdf.size > 10 * 1024 * 1024) return setError('This PDF is larger than 10 MB.');
+    if (mode === 'text' && text.trim().length < 20) return setError('Paste at least 20 letters of notes.');
+    try {
+      if (mode === 'text') {
+        await createText.mutateAsync({ subjectId, classId: classId || null, chapter: chapter.trim(), docType, title: title.trim(), bodyText: text.trim() });
+      } else if (pdf) {
+        const form = new FormData();
+        form.append('file', pdf);
+        form.append('subjectId', subjectId);
+        if (classId) form.append('classId', classId);
+        form.append('chapter', chapter.trim());
+        form.append('docType', docType);
+        form.append('title', title.trim());
+        await uploadPdf.mutateAsync(form);
+      }
+      toast({ title: 'Saved as a draft', description: 'Check it below, then select Start using.', variant: 'success' });
+      setTitle('');
+      setText('');
+      setPdf(null);
+    } catch (err) {
+      setError(getSafeErrorMessage(err));
     }
   };
 
-  const runPublish = (documentId: string) => {
-    setFeedback(null);
-    publish.mutate(documentId, {
-      onSuccess: () => setFeedback({ tone: 'success', text: 'Published. The chatbot can use this now.' }),
-      onError: (error) => setFeedback({ tone: 'error', text: getSafeErrorMessage(error) }),
-    });
-  };
-
-  const runArchive = (documentId: string) => {
-    setFeedback(null);
-    archive.mutate(documentId, {
-      onError: (error) => setFeedback({ tone: 'error', text: getSafeErrorMessage(error) }),
-    });
-  };
-
   return (
-    <div className="space-y-6">
-      <PageHeader
-        title="Notes & Doubt Insights"
-        subtitle="Upload your notes and answers. The chatbot uses them first, and you see which chapters students ask about."
-        actions={
-          subjects.length > 0 ? (
-            <select
-              className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm"
-              value={activeSubjectId ?? ''}
-              onChange={(e) => setSubjectId(e.target.value)}
-              aria-label="Subject"
-            >
-              {subjects.map((s) => (
-                <option key={s.id} value={s.id}>
-                  {s.name}
+    <Panel id="add-notes" title="Add notes">
+      <form onSubmit={(event) => void save(event)} className="space-y-3.5">
+        <Choice
+          label="How"
+          grow
+          value={mode}
+          onChange={setMode}
+          options={[
+            { value: 'pdf', label: 'Upload a PDF' },
+            { value: 'text', label: 'Paste text' },
+          ]}
+        />
+        {mode === 'pdf' ? (
+          <label className="flex min-h-28 cursor-pointer flex-col items-center justify-center gap-1.5 rounded-xl border-2 border-dashed border-slate-400 bg-slate-50 px-4 text-center font-semibold text-brand-700 focus-within:ring-2 focus-within:ring-brand-700/40">
+            <Upload className="size-6" />
+            <span className="break-all">{pdf ? pdf.name : 'Choose a PDF, up to 10 MB'}</span>
+            <input type="file" accept="application/pdf" className="sr-only" onChange={(e) => setPdf(e.target.files?.[0] ?? null)} />
+          </label>
+        ) : (
+          <FieldWrapper label="Notes, or questions with answers" htmlFor="kn-text">
+            <Textarea id="kn-text" rows={7} value={text} onChange={(e) => setText(e.target.value)} />
+          </FieldWrapper>
+        )}
+        <FieldWrapper label="Chapter" htmlFor="kn-chapter" required>
+          <Input id="kn-chapter" value={chapter} placeholder="Chapter 4, Laws of motion" onChange={(e) => setChapter(e.target.value)} />
+        </FieldWrapper>
+        <FieldWrapper label="Title" htmlFor="kn-title" required>
+          <Input id="kn-title" value={title} placeholder="Newton’s laws, class notes" onChange={(e) => setTitle(e.target.value)} />
+        </FieldWrapper>
+        <div className="grid grid-cols-2 gap-3">
+          <FieldWrapper label="For" htmlFor="kn-class">
+            <SelectInput id="kn-class" value={classId} onChange={(e) => setClassId(e.target.value)}>
+              <option value="">All my classes</option>
+              {classes.map((c) => (
+                <option key={c.id} value={c.id}>
+                  Only {c.label}
                 </option>
               ))}
-            </select>
-          ) : null
-        }
-      />
+            </SelectInput>
+          </FieldWrapper>
+          <FieldWrapper label="Kind" htmlFor="kn-type">
+            <SelectInput id="kn-type" value={docType} onChange={(e) => setDocType(e.target.value as KnowledgeDocType)}>
+              {DOC_TYPES.map((t) => (
+                <option key={t} value={t}>
+                  {KNOWLEDGE_DOC_TYPE_LABELS[t]}
+                </option>
+              ))}
+            </SelectInput>
+          </FieldWrapper>
+        </div>
+        {error ? <AlertBanner variant="error" message={error} /> : null}
+        <Button type="submit" size="lg" className="w-full" isLoading={createText.isPending || uploadPdf.isPending}>
+          Save as a draft
+        </Button>
+      </form>
+    </Panel>
+  );
+}
 
-      {feedback ? <AlertBanner variant={feedback.tone === 'error' ? 'error' : 'success'} message={feedback.text} /> : null}
-
-      {targets.isLoading ? (
-        <SkeletonBlock className="h-72" />
-      ) : subjects.length === 0 ? (
-        <EmptyState
-          icon={<BookOpenCheck className="h-5 w-5" />}
-          title="No subjects assigned"
-          description="You will see your subjects here once the school assigns you to a class."
-        />
+function YourNotes({ subjectId }: { subjectId: string }) {
+  const { toast } = useToast();
+  const documents = useKnowledgeDocuments(subjectId);
+  const publish = usePublishKnowledge(subjectId);
+  const archive = useArchiveKnowledge(subjectId);
+  const run = async (action: () => Promise<unknown>, done: string) => {
+    try {
+      await action();
+      toast({ title: done, variant: 'success' });
+    } catch (err) {
+      toast({ title: 'Could not save this', description: getSafeErrorMessage(err), variant: 'error' });
+    }
+  };
+  const describe = (d: KnowledgeDocumentView) => `${KNOWLEDGE_DOC_TYPE_LABELS[d.docType]}${d.sourceFileName ? `, ${d.sourceFileName}` : ''}`;
+  return (
+    <Panel flush title="Your notes" sub="Students get answers only from notes that are in use.">
+      {documents.error ? (
+        <div className="p-5">
+          <AlertBanner variant="error" message={getSafeErrorMessage(documents.error)} />
+        </div>
+      ) : documents.isLoading ? (
+        <SkeletonBlock className="m-5 h-32" />
+      ) : (documents.data ?? []).length === 0 ? (
+        <EmptyLine>No notes for this subject yet.</EmptyLine>
       ) : (
-        <>
-          <div className="grid gap-6 lg:grid-cols-2">
-            <Card>
-              <CardHeader
-                title="Upload notes"
-                description="Paste text, or upload a PDF. Gemini reads the PDF for you."
-                action={
-                  <div className="flex gap-1 rounded-lg bg-slate-100 p-1 text-xs font-semibold">
-                    <button
-                      type="button"
-                      onClick={() => setMode('text')}
-                      className={`rounded-md px-2.5 py-1 ${mode === 'text' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500'}`}
+        <DataTable
+          min={620}
+          columns={[
+            { label: 'Notes', width: 40 },
+            { label: 'Chapter', width: 26 },
+            { label: 'Status', width: 14 },
+            { label: '', width: 20, align: 'right' },
+          ]}
+        >
+          {documents.data!.map((d) => (
+            <Row key={d.id}>
+              <NameCell name={d.title} detail={describe(d)} />
+              <td>{d.chapter}</td>
+              <td>
+                <Chip tone={STATUS[d.status][1]}>{STATUS[d.status][0]}</Chip>
+              </td>
+              <td>
+                <div className="flex justify-end gap-2">
+                  {d.status === 'draft' ? (
+                    <Button disabled={publish.isPending} aria-label={`Start using ${d.title}`} onClick={() => void run(() => publish.mutateAsync(d.id), 'The AI helper can use these notes now')}>
+                      Start using
+                    </Button>
+                  ) : null}
+                  {d.status !== 'archived' ? (
+                    <Button
+                      variant="outline"
+                      disabled={archive.isPending}
+                      aria-label={`${d.status === 'draft' ? 'Put away' : 'Stop using'} ${d.title}`}
+                      onClick={() => void run(() => archive.mutateAsync(d.id), 'These notes are no longer used')}
                     >
-                      Paste text
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setMode('pdf')}
-                      className={`rounded-md px-2.5 py-1 ${mode === 'pdf' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500'}`}
-                    >
-                      PDF
-                    </button>
-                  </div>
-                }
-              />
-              <CardContent className="space-y-3">
-                <div className="grid gap-3 sm:grid-cols-2">
-                  <label className="flex flex-col gap-1 text-xs font-semibold text-slate-600">
-                    Chapter
-                    <input className={inputClass} value={chapter} onChange={(e) => setChapter(e.target.value)} placeholder="Chapter 4 Laws of Motion" />
-                  </label>
-                  <label className="flex flex-col gap-1 text-xs font-semibold text-slate-600">
-                    Type
-                    <select className={inputClass} value={docType} onChange={(e) => setDocType(e.target.value as KnowledgeDocType)}>
-                      {DOC_TYPES.map((t) => (
-                        <option key={t} value={t}>
-                          {KNOWLEDGE_DOC_TYPE_LABELS[t]}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                  <label className="flex flex-col gap-1 text-xs font-semibold text-slate-600">
-                    Class
-                    <select className={inputClass} value={classId} onChange={(e) => setClassId(e.target.value)}>
-                      <option value="">All my classes for this subject</option>
-                      {classes.map((c) => (
-                        <option key={c.id} value={c.id}>
-                          {c.label}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                  <label className="flex flex-col gap-1 text-xs font-semibold text-slate-600">
-                    Title
-                    <input className={inputClass} value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Newton laws — class notes" />
-                  </label>
+                      {d.status === 'draft' ? 'Put away' : 'Stop using'}
+                    </Button>
+                  ) : null}
                 </div>
-
-                {mode === 'text' ? (
-                  <label className="flex flex-col gap-1 text-xs font-semibold text-slate-600">
-                    Notes or Q&A text
-                    <textarea
-                      className={`${inputClass} min-h-40`}
-                      value={bodyText}
-                      onChange={(e) => setBodyText(e.target.value)}
-                      placeholder="Paste the notes here. Leave a blank line between paragraphs."
-                    />
-                  </label>
-                ) : (
-                  <label className="flex flex-col gap-1 text-xs font-semibold text-slate-600">
-                    PDF file (up to 10 MB)
-                    <input
-                      type="file"
-                      accept="application/pdf"
-                      onChange={(e) => setPdf(e.target.files?.[0] ?? null)}
-                      className="text-sm text-slate-700"
-                    />
-                  </label>
-                )}
-
-                <Button
-                  size="sm"
-                  onClick={submit}
-                  disabled={pending || !(mode === 'text' ? canSubmitText : canSubmitPdf)}
-                >
-                  <FileUp className="h-4 w-4" /> {pending ? 'Saving…' : 'Save as draft'}
-                </Button>
-              </CardContent>
-            </Card>
-
-            <Card>
-              <CardHeader
-                title="What students asked"
-                description={`Last ${insights.data?.windowDays ?? 7} days, for this subject`}
-                action={
-                  insights.data && insights.data.pendingEscalations > 0 ? (
-                    <Badge tone="rose">{insights.data.pendingEscalations} waiting for you</Badge>
-                  ) : null
-                }
-              />
-              <CardContent className="space-y-4">
-                {insights.data?.alerts.map((alert) => (
-                  <AlertBanner key={alert.chapter} variant="warning" message={alert.message} />
-                ))}
-                {insights.isLoading ? (
-                  <SkeletonBlock className="h-32" />
-                ) : insights.data && insights.data.chapters.length > 0 ? (
-                  <table className="w-full text-left text-sm">
-                    <thead className="text-xs text-slate-500">
-                      <tr>
-                        <th className="py-2 font-semibold">Chapter</th>
-                        <th className="py-2 font-semibold">Questions</th>
-                        <th className="py-2 font-semibold">Students</th>
-                        <th className="py-2 font-semibold">Notes</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {insights.data.chapters.map((row) => (
-                        <tr key={row.chapter} className="border-t border-slate-100">
-                          <td className="py-2 text-slate-800">{row.chapter}</td>
-                          <td className="py-2">{row.questions}</td>
-                          <td className="py-2">{row.students}</td>
-                          <td className="py-2">
-                            <Badge tone={row.hasTeacherNotes ? 'emerald' : 'amber'}>
-                              {row.hasTeacherNotes ? 'Published' : 'Missing'}
-                            </Badge>
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                ) : (
-                  <p className="text-sm text-slate-500">No doubts from students this week.</p>
-                )}
-              </CardContent>
-            </Card>
-          </div>
-
-          <Card>
-            <CardHeader title="My documents" description="Publish a draft to make it available to the chatbot. Archive removes it from search." />
-            <CardContent>
-              {documents.isLoading ? (
-                <SkeletonBlock className="h-40" />
-              ) : documents.data && documents.data.length > 0 ? (
-                <ul className="divide-y divide-slate-100">
-                  {documents.data.map((doc) => (
-                    <li key={doc.id} className="flex flex-wrap items-center justify-between gap-3 py-3">
-                      <div>
-                        <p className="font-semibold text-slate-900">{doc.title}</p>
-                        <p className="text-xs text-slate-500">
-                          {doc.chapter} · {KNOWLEDGE_DOC_TYPE_LABELS[doc.docType]} · {doc.characterCount} characters
-                          {doc.status === 'published' ? ` · ${doc.chunkCount} parts indexed` : ''}
-                        </p>
-                      </div>
-                      <div className="flex items-center gap-2">
-                        <Badge tone={STATUS_TONE[doc.status]}>{doc.status}</Badge>
-                        {doc.status === 'draft' ? (
-                          <Button size="sm" onClick={() => runPublish(doc.id)} disabled={publish.isPending}>
-                            <Send className="h-4 w-4" /> Publish
-                          </Button>
-                        ) : null}
-                        {doc.status !== 'archived' ? (
-                          <Button size="sm" variant="outline" onClick={() => runArchive(doc.id)} disabled={archive.isPending}>
-                            <Archive className="h-4 w-4" /> Archive
-                          </Button>
-                        ) : null}
-                      </div>
-                    </li>
-                  ))}
-                </ul>
-              ) : (
-                <p className="text-sm text-slate-500">No documents yet for this subject.</p>
-              )}
-            </CardContent>
-          </Card>
-        </>
+              </td>
+            </Row>
+          ))}
+        </DataTable>
       )}
-    </div>
+    </Panel>
   );
 }

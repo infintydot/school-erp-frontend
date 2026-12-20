@@ -1,8 +1,8 @@
 import { apiRequest } from '@/api/client';
 import { API_ENDPOINTS } from '@/api/endpoints';
+import { todayIso } from '@/shared/lib/labels';
 import type {
   BehaviorRatingInput,
-  BulkAttendanceInput,
   ParentBroadcastInput,
   PtaResolutionInput,
 } from '../schemas/classTeacherSchemas';
@@ -24,16 +24,6 @@ function extractList<T>(raw: unknown, keys: string[]): T[] {
 }
 
 export const classTeacherService = {
-  async markBulkAttendance(payload: BulkAttendanceInput): Promise<{ markedCount?: number }> {
-    const raw = await apiRequest<Record<string, unknown>>(API_ENDPOINTS.teachers.attendanceBulk, {
-      method: 'POST',
-      body: payload,
-    });
-    return {
-      markedCount: Number(raw.totalMarked ?? raw.markedCount ?? payload.entries.length),
-    };
-  },
-
   async sendBroadcast(payload: ParentBroadcastInput): Promise<void> {
     await apiRequest<unknown>(API_ENDPOINTS.teachers.broadcasts, {
       method: 'POST',
@@ -75,7 +65,7 @@ export const classTeacherService = {
         category: payload.category,
         rating: payload.rating,
         notes: payload.remarks,
-        ratedOn: new Date().toISOString().slice(0, 10),
+        ratedOn: todayIso(),
       },
     });
   },
@@ -95,7 +85,7 @@ export const classTeacherService = {
       category: String(row.category ?? 'discipline'),
       rating: Number(row.rating ?? 5),
       remarks: String(row.notes ?? row.remarks ?? ''),
-      createdAt: String(row.createdAt ?? row.ratedOn ?? new Date().toISOString()),
+      createdAt: String(row.ratedOn ?? row.createdAt ?? new Date().toISOString()),
     }));
   },
 

@@ -20,7 +20,7 @@ export function TenantGuard() {
     const config = {
       provisioning: {
         icon: Clock,
-        tone: 'bg-teal-50 text-teal-700',
+        tone: 'bg-brand-50 text-brand-700',
         title: 'School Workspace Provisioning',
         body:
           error ||

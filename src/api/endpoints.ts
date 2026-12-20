@@ -17,20 +17,37 @@ export const API_ENDPOINTS = {
   },
   schoolAdmin: {
     dashboard: '/api/v1/school/dashboard',
+    registers: '/api/v1/school/registers',
     years: '/api/v1/academics/years',
     yearDetail: (yearId: string) => `/api/v1/academics/years/${yearId}`,
     classes: '/api/v1/academics/classes',
     classDetail: (classId: string) => `/api/v1/academics/classes/${classId}`,
     classTeacher: (classId: string) => `/api/v1/academics/classes/${classId}/class-teacher`,
-    classTimetable: (classId: string) => `/api/v1/academics/classes/${classId}/timetable`,
-    classTimetableSlot: (classId: string, slotId: string) =>
-      `/api/v1/academics/classes/${classId}/timetable/${slotId}`,
+    timetable: {
+      setup: '/api/v1/academics/timetable/setup',
+      schedules: '/api/v1/academics/timetable/schedules',
+      schedule: (id: string) => `/api/v1/academics/timetable/schedules/${id}`,
+      classSchedule: (classId: string) => `/api/v1/academics/timetable/classes/${classId}/schedule`,
+      rooms: '/api/v1/academics/timetable/rooms',
+      room: (id: string) => `/api/v1/academics/timetable/rooms/${id}`,
+      assignment: (id: string) => `/api/v1/academics/timetable/assignments/${id}`,
+      draft: '/api/v1/academics/timetable/draft',
+      covers: '/api/v1/academics/timetable/covers',
+      autofill: '/api/v1/academics/timetable/autofill',
+      autofillPreview: '/api/v1/academics/timetable/autofill/preview',
+      publish: '/api/v1/academics/timetable/draft/publish',
+      board: (classId: string) => `/api/v1/academics/timetable/classes/${classId}`,
+      move: (classId: string) => `/api/v1/academics/timetable/classes/${classId}/move`,
+      lesson: (classId: string, day: number, period: number) =>
+        `/api/v1/academics/timetable/classes/${classId}/days/${day}/periods/${period}`,
+    },
     subjects: '/api/v1/academics/subjects',
     subjectDetail: (subjectId: string) => `/api/v1/academics/subjects/${subjectId}`,
     assignments: '/api/v1/academics/assignments',
     assignmentDetail: (assignmentId: string) => `/api/v1/academics/assignments/${assignmentId}`,
     staff: '/api/v1/staff',
     staffDetail: (staffId: string) => `/api/v1/staff/${staffId}`,
+    staffRoles: (staffId: string) => `/api/v1/staff/${staffId}/roles`,
     staffPermissions: (staffId: string) => `/api/v1/staff/${staffId}/permissions`,
     staffDocuments: (staffId: string) => `/api/v1/staff/${staffId}/documents`,
     staffDocumentDetail: (staffId: string, documentId: string) =>
@@ -90,6 +107,10 @@ export const API_ENDPOINTS = {
   },
   teachers: {
     attendanceBulk: '/api/v1/teachers/attendance/bulk',
+    attendanceSheet: '/api/v1/teachers/attendance/sheet',
+    myClasses: '/api/v1/teachers/my-classes',
+    classRoster: (classId: string, subjectId: string) =>
+      `/api/v1/teachers/my-classes/${classId}/subjects/${subjectId}`,
     broadcasts: '/api/v1/teachers/broadcasts',
     broadcastDetail: (broadcastId: string) => `/api/v1/teachers/broadcasts/${broadcastId}`,
     behavior: '/api/v1/teachers/behavior',
@@ -104,6 +125,7 @@ export const API_ENDPOINTS = {
     examMarksPublish: (examId: string) => `/api/v1/teachers/exams/${examId}/marks/publish`,
     classAnalytics: '/api/v1/teachers/analytics/class',
     studentProgress: (studentId: string) => `/api/v1/teachers/students/${studentId}/progress`,
+    studentAttendance: (studentId: string) => `/api/v1/teachers/students/${studentId}/attendance`,
     examSections: (examId: string) => `/api/v1/teachers/exams/${examId}/sections`,
     doubts: '/api/v1/teachers/doubts',
     doubtResolve: (ticketId: string) => `/api/v1/teachers/doubts/${ticketId}/resolve`,
@@ -158,6 +180,7 @@ export const API_ENDPOINTS = {
     classUsage: (classId: string) => `/api/v1/school/ai/classes/${classId}`,
   },
   teacherAi: {
+    myClasses: '/api/v1/teachers/ai/my-classes',
     subject: (subjectId: string) => `/api/v1/teachers/ai/subjects/${subjectId}`,
     student: (subjectId: string, studentId: string) =>
       `/api/v1/teachers/ai/subjects/${subjectId}/students/${studentId}`,

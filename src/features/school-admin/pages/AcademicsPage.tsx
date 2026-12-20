@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { zodResolver } from '@hookform/resolvers/zod';
-import { BookOpen, Calendar, CalendarClock, GraduationCap, Plus, Trash2 } from 'lucide-react';
+import { Plus, Trash2 } from 'lucide-react';
 import { getSafeErrorMessage } from '@/api/errors';
 import { useAuth } from '@/app/providers/AuthContext';
 import { useToast } from '@/app/providers/ToastContext';
@@ -18,7 +18,8 @@ import { TabsContent, TabsList, TabsRoot, TabsTrigger } from '@/shared/component
 import { formatDateShort } from '@/shared/lib/formatters';
 import { applyApiErrorsToForm } from '@/shared/lib/validation';
 import { canDeleteImportant, hasUserPermission } from '@/shared/types/auth';
-import { TimetableManager } from '../components/TimetableManager';
+import { TimetableEditor } from '../components/TimetableEditor';
+import { TimetableSetupPanel } from '../components/TimetableSetupPanel';
 import {
   useAcademicYears,
   useAddTeacherMapping,
@@ -50,8 +51,7 @@ export function AcademicsPage() {
   const canDelete = canDeleteImportant(user, 'academics');
 
   const rawTab = searchParams.get('tab');
-  const activeTab: 'years' | 'classes' | 'subjects' | 'timetable' =
-    rawTab === 'classes' || rawTab === 'subjects' || rawTab === 'timetable' ? rawTab : 'years';
+  const activeTab = ['bells', 'classes', 'subjects', 'years'].find((tab) => tab === rawTab) ?? 'timetable';
   const handleTabChange = (nextTab: string) => {
     const next = new URLSearchParams(searchParams);
     next.set('tab', nextTab);
@@ -163,35 +163,29 @@ export function AcademicsPage() {
     }
   };
 
-  return (
-    <div className="space-y-6">
-      <PageHeader
-        eyebrow="Academic Setup"
-        title="Academics, Classes, Subjects & Timetables"
-        subtitle="Configure academic years, LKG–12th sections, curriculum subjects, and weekly class timetables."
-      />
+  const tabList = (
+    <TabsList>
+      <TabsTrigger value="timetable">Class timetables</TabsTrigger>
+      <TabsTrigger value="bells">Bells &amp; rooms</TabsTrigger>
+      <TabsTrigger value="classes">Classes</TabsTrigger>
+      <TabsTrigger value="subjects">Subjects</TabsTrigger>
+      <TabsTrigger value="years">Academic years</TabsTrigger>
+    </TabsList>
+  );
 
+  return (
+    <div className="space-y-5">
       {years.error ? <AlertBanner variant="error" message={getSafeErrorMessage(years.error)} /> : null}
       {classes.error ? <AlertBanner variant="error" message={getSafeErrorMessage(classes.error)} /> : null}
       {subjects.error ? <AlertBanner variant="error" message={getSafeErrorMessage(subjects.error)} /> : null}
 
-      <TabsRoot value={activeTab} onValueChange={handleTabChange} className="space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <TabsList>
-            <TabsTrigger value="years">
-              <Calendar className="h-3.5 w-3.5" /> Academic Years
-            </TabsTrigger>
-            <TabsTrigger value="classes">
-              <GraduationCap className="h-3.5 w-3.5" /> Classes (LKG–12th)
-            </TabsTrigger>
-            <TabsTrigger value="subjects">
-              <BookOpen className="h-3.5 w-3.5" /> Subjects
-            </TabsTrigger>
-            <TabsTrigger value="timetable">
-              <CalendarClock className="h-3.5 w-3.5" /> Class Timetables
-            </TabsTrigger>
-          </TabsList>
-          <div className="flex items-center gap-2">
+      <TabsRoot value={activeTab} onValueChange={handleTabChange} className="space-y-5">
+        {activeTab === 'timetable' ? null : (
+          <>
+            <PageHeader
+              title="Timetables"
+              actions={
+                <>
             {activeRole === 'SCHOOL_ADMIN' || activeRole === 'SUB_ADMIN' ? (
               <Button
                 type="button"
@@ -199,7 +193,7 @@ export function AcademicsPage() {
                 variant="ghost"
                 onClick={() => navigate('/school-admin/directory?tab=mapping')}
               >
-                Assign Teachers →
+                Assign teachers
               </Button>
             ) : null}
             <Button
@@ -208,10 +202,18 @@ export function AcademicsPage() {
               variant="ghost"
               onClick={() => navigate('/school-admin/exams')}
             >
-              Exam Timetable →
+              Exam timetable
             </Button>
-          </div>
-        </div>
+                </>
+              }
+            />
+            {tabList}
+          </>
+        )}
+
+        <TabsContent value="bells">
+          <TimetableSetupPanel />
+        </TabsContent>
 
         <TabsContent value="timetable" className="space-y-4">
           {(classes.data ?? []).length === 0 && !classes.isLoading ? (
@@ -226,7 +228,7 @@ export function AcademicsPage() {
               }
             />
           ) : null}
-          <TimetableManager />
+          <TimetableEditor title="Timetables" tabs={tabList} />
         </TabsContent>
 
         <TabsContent value="classes" className="grid gap-6 lg:grid-cols-12">
@@ -307,7 +309,7 @@ export function AcademicsPage() {
                           </p>
                           <p className="text-xs text-slate-500">
                             Capacity: {c.capacity} • Class Teacher:{' '}
-                            <span className={assignedName ? 'font-medium text-teal-800' : 'text-amber-700'}>
+                            <span className={assignedName ? 'font-medium text-brand-800' : 'text-amber-700'}>
                               {assignedName ?? 'Unassigned'}
                             </span>
                           </p>
@@ -407,7 +409,7 @@ export function AcademicsPage() {
                   </FieldWrapper>
                 </div>
                 <label className="flex items-center gap-2 text-xs font-medium text-slate-700">
-                  <input type="checkbox" className="h-4 w-4 accent-teal-700" {...yearForm.register('isCurrent')} />
+                  <input type="checkbox" className="h-4 w-4 accent-brand-700" {...yearForm.register('isCurrent')} />
                   Set as current active academic year
                 </label>
                 <Button type="submit" className="w-full" isLoading={createYear.isPending}>
