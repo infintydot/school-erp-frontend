@@ -125,6 +125,9 @@ export function LoginPage() {
               <BookOpen className="h-3.5 w-3.5" />
               User guide
             </a>
+            <a href="/ai-privacy" target="_blank" rel="noopener noreferrer" className="shrink-0 text-[13px] font-medium text-slate-600 hover:text-brand-700 hover:underline">
+              AI and privacy
+            </a>
       </header>
       <div className="flex items-center justify-center px-5 py-8 sm:px-10 lg:col-start-1 lg:justify-start lg:pb-16">
         <div className="w-full max-w-[410px]">

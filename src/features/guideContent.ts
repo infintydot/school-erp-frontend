@@ -54,6 +54,9 @@ export const topics: Record<string, string[][]> = {
     ['Read notes', 'Notes from the class teacher are at the top. School announcements are below.'],
     ['Meet the class teacher', 'Choose a day and time, and write what you would like to talk about.', 'Select Ask for this meeting. The teacher confirms it or suggests another time.'],
   ],
+  '/parent/ai-helper': [
+    ['Allow or stop the AI helper', 'Read what it does, tick the box and select Allow. Your child can use it after they read a short notice.', 'To stop it, select Stop using it. The saved AI chats are deleted.'],
+  ],
   '/parent/bus': [
     ['Follow the bus', 'The page shows whether the bus is running and when it was last seen.', 'Select See the bus on a map for the exact place. It works while the driver has the trip open.', 'To speak to the driver, select Call.'],
   ],
@@ -109,9 +112,16 @@ export const topics: Record<string, string[][]> = {
   '/school-admin/announcements': [
     ['Send an announcement', 'Write a title and message, and choose the type.', 'Choose who it is for. For one class only, choose the class too.', 'You can set a day after which it stops showing. Then select Send.'],
   ],
+  '/school-admin/ai-safety': [
+    ['Act on an alert', 'An alert means that a student wrote something worrying. Speak to them, call the parent if needed, then select Mark as checked and write what was done.', 'If a child may be in danger, call 1098 or 112.'],
+    ['Record consent from a paper form', 'Choose the class, tick each student whose signed form you have, and select Record signed forms.', 'Parents can also agree in their own login, under AI helper. If a parent says no there, only they can change it.'],
+  ],
   '/school-admin/ai-usage': [
-    ['Check the yearly limit', 'The top shows how much of the year’s AI help is used, and whether it will last.', 'To get more, speak to Schoster.'],
+    ['Check the yearly limit', 'The top shows your AI package, how much of it is used, and whether it will last the year.', 'To get more, speak to Schoster.'],
     ['Compare classes', 'Choose a period. Select a class to see its use over time, by subject and by topic.'],
+    ['Turn AI help on or off for a class', 'In the Classes list, use the AI help box in the row of the class.', 'When it is off, students in that class cannot ask the AI helper.'],
+    ['Limit questions for each student', 'Next to Daily limit for each student, select Change. Enter how many questions a student can ask in a day.', 'It counts all subjects together and starts again at midnight.'],
+    ['Limit the credits of a class', 'In the Classes list, select Set a limit in the row of the class.', 'Enter how many credits the class can use in a year. A class without a limit shares the credits of the school.'],
   ],
 
   '/class-teacher': [
@@ -134,6 +144,7 @@ export const topics: Record<string, string[][]> = {
     ['Rate a student', 'Choose the student, what it is for and 1 to 5 stars.', 'Write what you saw and save. The parent sees it at once.'],
   ],
   '/class-teacher/ai-help': [
+    ['Check an alert or a report', 'An alert means that a student wrote something worrying. Speak to them first, then select Mark as checked and write what was done.', 'Messages about abuse go to the school admin only.'],
     ['Stop AI help for one student', 'Choose the subject and untick the student. It counts for that subject only.', 'Tick the student again when they may use it.'],
   ],
   '/class-teacher/pta': [
@@ -180,7 +191,8 @@ export const topics: Record<string, string[][]> = {
   '/student/ai-notes': [['Read your notes', 'Choose a subject. Each note has a short summary, words to remember and steps.', 'If there are no notes, ask the AI helper to explain the lesson.']],
   '/student/doubts': [['Ask your teacher', 'Choose the subject and chapter, and write your question.', 'The answer shows under Your questions.']],
   '/student/ai-doubts': [
-    ['Ask the AI helper', 'Choose the subject and type your question. Answers come from your teacher’s notes first.', 'Ask for practice questions, or select Send to my teacher if you are not sure about an answer.'],
+    ['Start using the AI helper', 'A parent must agree first, in their login or on a form at school. Then read the notice and select I understand.', 'If an answer is wrong or makes you uncomfortable, select Report.'],
+    ['Ask the AI helper', 'Choose the subject and type your question. Answers come from your teacher’s notes first.', 'Ask for practice questions, or select Send to my teacher if you are not sure about an answer.', 'The page shows how many questions you have left today. The count starts again at midnight.'],
   ],
   '/student/library': [['Find a book', 'Search the school library. The page shows if a copy is on the shelf.', 'Books you have show the day to bring them back.']],
 

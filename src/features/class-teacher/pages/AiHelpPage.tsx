@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { getSafeErrorMessage } from '@/api/errors';
 import { useToast } from '@/app/providers/ToastContext';
+import { AiFlags } from '@/shared/components/AiFlags';
 import { AlertBanner } from '@/shared/components/ui/AlertBanner';
 import { PageHeader, SkeletonBlock } from '@/shared/components/ui/DataDisplay';
 import { SelectInput } from '@/shared/components/ui/FormControls';
@@ -35,6 +36,7 @@ export function AiHelpPage() {
       {classes.error ? <AlertBanner variant="error" message={getSafeErrorMessage(classes.error)} /> : null}
       {classes.isLoading ? <SkeletonBlock className="h-96" /> : null}
       {classes.isSuccess && !cls ? <Note>You are not the class teacher of a class yet.</Note> : null}
+      {cls ? <AiFlags /> : null}
       {cls && !cls.aiEnabled ? <Note tone="amber">AI help is paused for this whole class, so no one can use it now. Your choices below count again once it is back on.</Note> : null}
       {cls && !subject ? <Note>This class has no subjects yet.</Note> : null}
 
