@@ -6,6 +6,7 @@ import { useAuth } from '@/app/providers/AuthContext';
 import { OnboardingHubPanel } from '@/features/onboarding/components/OnboardingHubPanel';
 import { useOnboardingRequests } from '@/features/onboarding/hooks/useOnboarding';
 import { useClasses, useStudentsList } from '@/features/school-admin/hooks/useSchoolAdmin';
+import { AiAlertNotice } from '@/shared/components/AiFlags';
 import { AnnouncementsFeedCard } from '@/shared/components/AnnouncementsFeedCard';
 import { AlertBanner } from '@/shared/components/ui/AlertBanner';
 import { Button } from '@/shared/components/ui/Button';
@@ -56,6 +57,7 @@ export function ClassRosterPage() {
           ) : undefined
         }
       />
+      {classId ? <AiAlertNotice to="/class-teacher/ai-help" /> : null}
       {!classes.isLoading && !classId ? <Note tone="amber">You are not the class teacher of a class yet. The school office can set this under Students &amp; staff.</Note> : null}
       <Split className="lg:grid-cols-[minmax(0,1.4fr)_minmax(320px,1fr)]">
         {classId ? <Students classId={classId} /> : <AnnouncementsFeedCard limit={4} />}

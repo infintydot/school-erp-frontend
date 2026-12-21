@@ -7,6 +7,8 @@ export interface AiUsageWindow {
 }
 
 export interface AiPlanView {
+  /** The package the platform owner gave this school. Null for a plan with its own numbers. */
+  packageName: string | null;
   creditAllowance: number;
   creditsUsed: number;
   creditsRemaining: number;
@@ -46,6 +48,10 @@ export interface SchoolUsageClass {
   credits: number;
   /** This class's part of the yearly allowance, from the contract start. Null without a plan. */
   allowancePercent: number | null;
+  /** Credits this class may use in a contract year. Null when it only shares the school's credits. */
+  creditLimit: number | null;
+  /** Credits used since the contract started, whatever period is shown. */
+  contractCredits: number;
   topTopics: string[];
 }
 
@@ -54,6 +60,8 @@ export interface SchoolAiUsageView {
   window: AiUsageWindow;
   plan: AiPlanView | null;
   forecast: { averagePerDay: number; runsOutOn: string | null } | null;
+  /** Questions each student may ask in a day, over all subjects. */
+  dailyQuestionLimit: number;
   totals: { questions: number; credits: number; askingStudents: number; unassignedCredits: number };
   trend: AiTrendPoint[];
   classes: SchoolUsageClass[];

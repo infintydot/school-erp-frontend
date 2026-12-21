@@ -62,6 +62,9 @@ const DoubtQueuePage = lazyPage(() => import('@/features/subject-teacher/pages/D
 const MarksBucketingPage = lazyPage(() => import('@/features/subject-teacher/pages/MarksBucketingPage'), 'MarksBucketingPage');
 const SubjectExamsPage = lazyPage(() => import('@/features/subject-teacher/pages/SubjectExamsPage'), 'SubjectExamsPage');
 const SyllabusTrackerPage = lazyPage(() => import('@/features/subject-teacher/pages/SyllabusTrackerPage'), 'SyllabusTrackerPage');
+const AiSafetyPage = lazyPage(() => import('@/features/school-admin/pages/AiSafetyPage'), 'AiSafetyPage');
+const ParentAiHelperPage = lazyPage(() => import('@/features/parent/pages/ParentAiHelperPage'), 'ParentAiHelperPage');
+const AiPrivacyPage = lazy(() => import('@/features/AiPrivacyPage'));
 const GuidePage = lazy(() => import('@/features/GuidePage'));
 
 function RootRedirect() {
@@ -100,6 +103,7 @@ export function AppRouter() {
       <Suspense fallback={null}>
       <Routes>
         <Route path="/docs" element={<GuidePage />} />
+        <Route path="/ai-privacy" element={<AiPrivacyPage />} />
         <Route path="/login" element={<LoginPage />} />
         <Route path="/join" element={<PublicJoinPage />} />
         <Route path="/join/:code" element={<PublicJoinPage />} />
@@ -136,6 +140,7 @@ export function AppRouter() {
 
               <Route element={<RoleGuard allowedRoles={['SCHOOL_ADMIN']} />}>
                 <Route path="/school-admin/ai-usage" element={<SchoolAiUsagePage />} />
+                <Route path="/school-admin/ai-safety" element={<AiSafetyPage />} />
               </Route>
 
               <Route
@@ -332,6 +337,7 @@ export function AppRouter() {
                 <Route path="/parent" element={<ParentOverviewPage />} />
                 <Route path="/parent/activity" element={<ParentActivityPage />} />
                 <Route path="/parent/pta" element={<ParentPtaPage />} />
+                <Route path="/parent/ai-helper" element={<ParentAiHelperPage />} />
                 <Route element={<FeeIsolationGuard />}>
                   <Route path="/parent/fees" element={<ParentFeesPage />} />
                 </Route>

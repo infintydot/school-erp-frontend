@@ -1,6 +1,6 @@
 export type DoubtBand = 'weak' | 'average' | 'high';
 
-export type AnswerMode = 'teacher_notes' | 'syllabus_reference' | 'syllabus_fallback' | 'blocked';
+export type AnswerMode = 'teacher_notes' | 'syllabus_reference' | 'syllabus_fallback' | 'blocked' | 'support';
 
 export type KnowledgeDocType = 'teacher_notes' | 'qa_bank' | 'marking_scheme' | 'syllabus_reference';
 
@@ -52,6 +52,19 @@ export interface ChatMessageView {
   sources: ChatSource[];
   escalatedTicketId: string | null;
   createdAt: string;
+}
+
+/** A student's questions since midnight, over all subjects. */
+export interface DailyQuestions {
+  limit: number;
+  used: number;
+  remaining: number;
+}
+
+export interface StudentAiToday extends DailyQuestions {
+  consent: 'granted' | 'declined' | 'missing';
+  /** The student confirmed that they are talking to an AI. */
+  noticeAccepted: boolean;
 }
 
 export interface AskResult {

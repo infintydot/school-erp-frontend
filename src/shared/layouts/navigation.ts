@@ -32,6 +32,7 @@ import {
   Users,
   Wallet,
   type LucideIcon,
+  ShieldCheck,
 } from 'lucide-react';
 import {
   DEPARTMENT_PERMISSION_EQUIVALENTS,
@@ -61,6 +62,7 @@ export const ROLE_NAV_MAP: Record<UserRole, NavItem[]> = {
     { label: 'Cover teachers', shortLabel: 'Covers', group: 'Academics', to: '/school-admin/covers', icon: UserRoundCheck },
     { label: 'Exam timetable', group: 'Academics', to: '/school-admin/exams', icon: ClipboardList },
     { label: 'AI help usage', group: 'Academics', to: '/school-admin/ai-usage', icon: Gauge },
+    { label: 'AI safety', group: 'Academics', to: '/school-admin/ai-safety', icon: ShieldCheck },
     { label: 'Homework', group: 'Academics', to: '/subject-teacher/homework', icon: FileText },
     { label: 'Students & staff', group: 'People', to: '/school-admin/directory', icon: Users, mobilePrimary: true },
     { label: 'HR & payroll', group: 'People', to: '/school-admin/hr', icon: UserCheck },
@@ -229,6 +231,7 @@ export const ROLE_NAV_MAP: Record<UserRole, NavItem[]> = {
     { label: 'Fees & receipts', shortLabel: 'Fees', group: 'Family portal', to: '/parent/fees', icon: Wallet, requiresFeeAccess: true, mobilePrimary: true },
     { label: 'Attendance & conduct', shortLabel: 'Activity', group: 'Family portal', to: '/parent/activity', icon: Activity, mobilePrimary: true },
     { label: 'Notes & meetings', shortLabel: 'Meetings', group: 'Communication', to: '/parent/pta', icon: Bell },
+    { label: 'AI helper', shortLabel: 'AI helper', group: 'Family portal', to: '/parent/ai-helper', icon: ShieldCheck },
     { label: 'Live bus', shortLabel: 'Bus', group: 'Campus', to: '/parent/bus', icon: Bus, feature: 'bus_tracking', mobilePrimary: true },
     { label: 'Settings', shortLabel: 'Settings', group: 'Account', to: '/settings', icon: Settings },
   ],

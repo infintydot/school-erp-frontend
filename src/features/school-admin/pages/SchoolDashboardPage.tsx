@@ -4,6 +4,7 @@ import { ArrowRight, CheckCircle2, Circle, Megaphone, Search } from 'lucide-reac
 import { getSafeErrorMessage } from '@/api/errors';
 import { useAuth } from '@/app/providers/AuthContext';
 import { useOnboardingRequests } from '@/features/onboarding/hooks/useOnboarding';
+import { AiAlertNotice } from '@/shared/components/AiFlags';
 import { Button } from '@/shared/components/ui/Button';
 import { Card } from '@/shared/components/ui/Card';
 import { SkeletonBlock } from '@/shared/components/ui/DataDisplay';
@@ -232,6 +233,7 @@ export function SchoolDashboardPage() {
         ) : null}
       </header>
 
+      {isSubAdmin ? null : <AiAlertNotice to="/school-admin/ai-safety" />}
       {isSubAdmin ? null : <SetupChecklist canViewFees={canViewFees} />}
 
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1.8fr)_minmax(320px,1fr)]">
